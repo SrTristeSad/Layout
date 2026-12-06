@@ -10,7 +10,7 @@ Create a dedicated PostgreSQL role and database using psql as an administrator (
 
 ```sql
 CREATE ROLE layout_identity LOGIN;
-\\password layout_identity
+\password layout_identity
 CREATE DATABASE layout_identity OWNER layout_identity;
 ```
 
