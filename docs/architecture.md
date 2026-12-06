@@ -26,7 +26,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Advanced service authentication (mTLS, credential rotation), server-side TLS, distributed rate limits, observability, further migrations and automated deployment remain pending.
 
 ## Current boundary
-All twelve processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
+All thirteen processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
 
 Feed: independent stateless fan-out-on-read timeline, with chronological cursor pagination and current graph checks. Posts and Social remain data owners; no new database is needed for this first version. See feed-api.md for graph limits and deployment.
 
@@ -35,3 +35,5 @@ Administration: independent HTTP process for account administration; account sta
 Moderation: separate case database, account/post reports, authenticated staff review, warning decisions, independent appeal reviewer and transactional case audit. Global post holds are delivered with durable versioned commands; versioned account holds use the Identity database, independent manual flags, and expiration checked on authentication. Restricted 15-minute appeal sessions are stored separately in Identity and accepted only by Moderation's own-warning and appeal routes.
 
 Moderation evidence: bounded post-text snapshots captured using reporter access, case-scoped audited reads, expiry and batch purge. Decision events use a transactional outbox and system actor rather than disclosing staff identity.
+
+Payments: independent test-credit ledger, balance projection, transactional debit/credit pair, idempotent operation requests and role-protected adjustments. No provider, fiat, paid entitlement or cash-out yet.

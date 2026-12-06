@@ -111,3 +111,5 @@ Moderation now supports temporary and indefinite account holds with independent 
 Restricted appeal authentication allows suspended users to contest their own warnings without normal network access. See [restricted appeal sessions](docs/moderation-api.md#restricted-appeal-sessions).
 
 Moderation now captures authorized post-text evidence with 90-day retention and produces anonymous system decision notifications via a durable outbox. See [evidence and decision notifications](docs/moderation-api.md#evidence-and-decision-notifications).
+
+Payment Service (8092) implements nonredeemable test credits, wallet balances, idempotent transfers, audited administrative grants/revocations and an append-only ledger. Start only with `PAYMENTS_TEST_MODE=true` and a dedicated test database. See [Payments API](docs/payments-api.md). No real money or paid-content authorization is implemented.

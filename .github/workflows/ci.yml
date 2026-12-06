@@ -46,6 +46,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_admin_test OWNER layout_admin_test;"
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE layout_moderation_test LOGIN PASSWORD 'layout_moderation_ci_only';"
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_moderation_test OWNER layout_moderation_test;"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE layout_payments_test LOGIN PASSWORD 'layout_payments_ci_only';"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_payments_test OWNER layout_payments_test;"
       - name: PostgreSQL integration tests
         env:
           IDENTITY_TEST_DATABASE_URL: postgres://layout_test:layout_ci_only@127.0.0.1:5432/layout_test?sslmode=disable
@@ -58,4 +60,5 @@ jobs:
           COMMUNITY_TEST_DATABASE_URL: postgres://layout_community_test:layout_community_ci_only@127.0.0.1:5432/layout_community_test?sslmode=disable
           ADMIN_TEST_DATABASE_URL: postgres://layout_admin_test:layout_admin_ci_only@127.0.0.1:5432/layout_admin_test?sslmode=disable
           MODERATION_TEST_DATABASE_URL: postgres://layout_moderation_test:layout_moderation_ci_only@127.0.0.1:5432/layout_moderation_test?sslmode=disable
-        run: go test -race -count=1 -v ./services/identity/internal/identity ./services/users/internal/users ./services/social/internal/social ./services/posts/internal/posts ./services/media/internal/media ./services/chat/internal/chat ./services/notifications/internal/notifications ./services/community/internal/community ./services/admin/internal/admin ./services/moderation/internal/moderation
+          PAYMENTS_TEST_DATABASE_URL: postgres://layout_payments_test:layout_payments_ci_only@127.0.0.1:5432/layout_payments_test?sslmode=disable
+        run: go test -race -count=1 -v ./services/identity/internal/identity ./services/users/internal/users ./services/social/internal/social ./services/posts/internal/posts ./services/media/internal/media ./services/chat/internal/chat ./services/notifications/internal/notifications ./services/community/internal/community ./services/admin/internal/admin ./services/moderation/internal/moderation ./services/payments/internal/payments

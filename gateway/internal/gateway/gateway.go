@@ -24,7 +24,8 @@ func NewWithChat(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatUR
 func NewWithNotifications(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL string) (http.Handler,error) {return NewWithCommunity(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,"")}
 func NewWithCommunity(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL string) (http.Handler,error) {return NewWithAdmin(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,"")}
 func NewWithAdmin(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,adminURL string) (http.Handler,error) {return NewWithModeration(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,adminURL,"")}
-func NewWithModeration(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,adminURL,moderationURL string) (http.Handler,error) {
+func NewWithModeration(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,adminURL,moderationURL string) (http.Handler,error) {return NewWithPayments(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,adminURL,moderationURL,"")}
+func NewWithPayments(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,adminURL,moderationURL,paymentsURL string) (http.Handler,error) {
  target,err := url.Parse(identityURL)
  if err != nil || target == nil || target.Hostname()=="" || (target.Scheme!="http" && target.Scheme!="https") || target.User!=nil || (target.Path!="" && target.Path!="/") || target.RawQuery!="" || target.Fragment!="" {
   return nil,fmt.Errorf("invalid IDENTITY_URL: expected HTTP(S) origin")
@@ -86,6 +87,7 @@ func NewWithModeration(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,
  if err:=registerCommunity(mux,communityURL,transport);err!=nil{return nil,err}
  if err:=registerAdmin(mux,adminURL,transport);err!=nil{return nil,err}
  if err:=registerModeration(mux,moderationURL,transport);err!=nil{return nil,err}
+ if err:=registerPayments(mux,paymentsURL,transport);err!=nil{return nil,err}
  return mux,nil
 }
 
