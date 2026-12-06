@@ -16,6 +16,9 @@ var migration string
 //go:embed migrations/002_attachments.sql
 var attachmentMigration string
 
+//go:embed migrations/003_feed_index.sql
+var feedMigration string
+
 var ErrMissing=errors.New("not found")
 var ErrChanged=errors.New("post changed")
 type Post struct {
@@ -53,7 +56,7 @@ func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716451)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS posts_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- for i,sqlText:=range []string{migration,attachmentMigration}{
+ for i,sqlText:=range []string{migration,attachmentMigration,feedMigration}{
   version:=i+1
   var exists bool
   if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM posts_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}

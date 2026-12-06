@@ -24,3 +24,5 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 
 ## Current boundary
 All six processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
+
+Feed: independent stateless fan-out-on-read timeline, with chronological cursor pagination and current graph checks. Posts and Social remain data owners; no new database is needed for this first version. See feed-api.md for graph limits and deployment.

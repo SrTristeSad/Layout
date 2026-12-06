@@ -18,7 +18,8 @@ func New(identityURL string) (http.Handler,error) {return NewWithUsers(identityU
 func NewWithUsers(identityURL,usersURL string) (http.Handler,error) {return NewWithSocial(identityURL,usersURL,"")}
 func NewWithSocial(identityURL,usersURL,socialURL string) (http.Handler,error) {return NewWithPosts(identityURL,usersURL,socialURL,"")}
 func NewWithPosts(identityURL,usersURL,socialURL,postsURL string) (http.Handler,error) {return NewWithMedia(identityURL,usersURL,socialURL,postsURL,"")}
-func NewWithMedia(identityURL,usersURL,socialURL,postsURL,mediaURL string) (http.Handler,error) {
+func NewWithMedia(identityURL,usersURL,socialURL,postsURL,mediaURL string) (http.Handler,error) {return NewWithFeed(identityURL,usersURL,socialURL,postsURL,mediaURL,"")}
+func NewWithFeed(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL string) (http.Handler,error) {
  target,err := url.Parse(identityURL)
  if err != nil || target == nil || target.Hostname()=="" || (target.Scheme!="http" && target.Scheme!="https") || target.User!=nil || (target.Path!="" && target.Path!="/") || target.RawQuery!="" || target.Fragment!="" {
   return nil,fmt.Errorf("invalid IDENTITY_URL: expected HTTP(S) origin")
@@ -74,6 +75,7 @@ func NewWithMedia(identityURL,usersURL,socialURL,postsURL,mediaURL string) (http
  if err:=registerSocial(mux,socialURL,transport);err!=nil{return nil,err}
  if err:=registerPosts(mux,postsURL,transport);err!=nil{return nil,err}
  if err:=registerMedia(mux,mediaURL,transport);err!=nil{return nil,err}
+ if err:=registerFeed(mux,feedURL,transport);err!=nil{return nil,err}
  return mux,nil
 }
 

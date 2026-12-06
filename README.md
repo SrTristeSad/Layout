@@ -79,3 +79,5 @@ The Post Service (port 8084) owns text posts, comments and reactions. Configure 
 The Media Service (port 8085) provides owner-only JPEG/PNG uploads and downloads with local storage and its own PostgreSQL database. Configure `MEDIA_DATABASE_URL`, `MEDIA_IDENTITY_KEY`, Identity's service keyring and `MEDIA_STORAGE_DIR` outside the repository. See [Media API](docs/media-api.md).
 
 Images can be attached to posts and profiles using separate service credentials. See [Media attachments](docs/attachments.md) for setup, access checks and file lifecycle limits.
+
+The stateless Feed Service (port 8086) combines Social and Posts reads into a chronological authenticated timeline. See [Feed API](docs/feed-api.md) for the three service keys and native startup. No separate database is needed yet.

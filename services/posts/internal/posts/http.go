@@ -21,6 +21,7 @@ import (
  "github.com/SrTristeSad/Layout/packages/ratelimit"
  "github.com/SrTristeSad/Layout/packages/socialclient"
  "github.com/SrTristeSad/Layout/packages/mediaclient"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
 )
 type Auth interface{Introspect(context.Context,string)(identityclient.Principal,error)}
 type Social interface{Check(context.Context,string,[]string)(map[string]socialclient.Relation,error)}
@@ -45,7 +46,8 @@ func(h *handler) protected(next action)http.HandlerFunc{
  }
 }
 func New(store Store,auth Auth,social Social)http.Handler{return NewWithMedia(store,auth,social,nil)}
-func NewWithMedia(store Store,auth Auth,social Social,media mediaclient.Media)http.Handler{
+func NewWithMedia(store Store,auth Auth,social Social,media mediaclient.Media)http.Handler{return NewWithServices(store,auth,social,media,nil)}
+func NewWithServices(store Store,auth Auth,social Social,media mediaclient.Media,keys *serviceauth.Keyring)http.Handler{
  h:=&handler{store:store,auth:auth,social:social,media:media,limit:ratelimit.New(60,time.Minute,10000)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"posts","status":"ok"})})
@@ -58,6 +60,7 @@ func NewWithMedia(store Store,auth Auth,social Social,media mediaclient.Media)ht
   "PUT /posts/{id}/media":h.setMedia,"GET /posts/{id}/media/{media}":h.getMedia,
   "PUT /posts/{id}/reaction":h.react,"DELETE /posts/{id}/reaction":h.unreact,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(fn))}
+ registerFeed(mux,store,keys)
  return mux
 }
 func read(w http.ResponseWriter,r *http.Request,out any)bool{

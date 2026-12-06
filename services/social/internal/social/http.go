@@ -47,6 +47,7 @@ func NewWithAccess(store Store,id Identity,keys *serviceauth.Keyring)http.Handle
   c,err:=store.Counts(r.Context(),actor);if err!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,c)
  }))
  registerAccess(mux,store,keys)
+ registerFeed(mux,store,keys)
  return mux
 }
 func targetID(w http.ResponseWriter,r *http.Request,actor string)(string,bool){
