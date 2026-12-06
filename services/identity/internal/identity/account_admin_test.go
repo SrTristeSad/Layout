@@ -42,6 +42,7 @@ func TestPostgresAccountAdministration(t *testing.T){
  if err=p.CreateSession(ctx,ut,user,2,time.Now().Add(time.Hour));!errors.Is(err,ErrMissing){t.Fatal("suspended login",err)}
  if err=p.CreateMFASession(ctx,ut,user,2,time.Now().Add(time.Hour),nil,"");!errors.Is(err,ErrMissing){t.Fatal("suspended MFA login",err)}
  if err=p.ChangeRole(ctx,at,user,"moderator",true);!errors.Is(err,ErrForbidden){t.Fatal("suspended role",err)}
+ stats,err:=p.AdminAccountStats(ctx,at);if err!=nil||stats.Total!=3||stats.Active!=2||stats.Suspended!=1||stats.Staff!=2||stats.Verified!=3{t.Fatal(stats,err)}
  items,err:=p.AdminAccounts(ctx,at,"",10);if err!=nil||len(items)!=3{t.Fatal(items,err)}
  found:=false;for _,v:=range items{if v.ID==user&&v.Suspended{found=true}};if !found{t.Fatal("status absent")}
  if err=p.AdminSetStatus(ctx,at,user,false,"reviewed");err!=nil{t.Fatal(err)}

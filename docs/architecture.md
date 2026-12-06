@@ -30,4 +30,4 @@ All ten processes listen on loopback by default; Identity must remain on a priva
 
 Feed: independent stateless fan-out-on-read timeline, with chronological cursor pagination and current graph checks. Posts and Social remain data owners; no new database is needed for this first version. See feed-api.md for graph limits and deployment.
 
-Administration: independent HTTP process for account administration; account state and transactional status audit remain authoritative in Identity. Administration-specific configuration storage is pending.
+Administration: independent HTTP process for account administration; account state and transactional status audit remain authoritative in Identity. Administration owns global configuration and settings audit in layout_admin; Gateway enforces a short-lived configuration snapshot. Account status and account statistics remain in Identity.

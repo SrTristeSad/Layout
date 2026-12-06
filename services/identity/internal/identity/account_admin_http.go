@@ -2,6 +2,7 @@ package identity
 
 import (
  "net/http"
+ "context"
  "net/url"
  "regexp"
  "strconv"
@@ -25,6 +26,10 @@ func registerAccountAdmin(mux *http.ServeMux,store Store,keys *serviceauth.Keyri
   s,ok:=store.(AccountAdminStore);if !ok{fail(w,503,"storage_unavailable");return}
   fn(w,r,s,hash)
  }}
+ mux.HandleFunc("GET /internal/v1/admin/stats/accounts",protect(func(w http.ResponseWriter,r *http.Request,s AccountAdminStore,hash []byte){
+  stats,ok:=s.(interface{AdminAccountStats(context.Context,[]byte)(AccountStats,error)});if !ok{fail(w,503,"storage_unavailable");return}
+  v,err:=stats.AdminAccountStats(r.Context(),hash);if err!=nil{roleError(w,err);return};httpkit.JSON(w,200,v)
+ }))
  mux.HandleFunc("GET /internal/v1/admin/accounts",protect(func(w http.ResponseWriter,r *http.Request,s AccountAdminStore,hash []byte){
   q,limit,ok:=adminPage(w,r,"after");if !ok{return}
   after:=q.Get("after");if after!=""&&!adminID.MatchString(after){fail(w,400,"invalid_cursor");return}

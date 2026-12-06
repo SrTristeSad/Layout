@@ -76,3 +76,18 @@ func(p Postgres) AdminStatusAudit(ctx context.Context,hash []byte,before int64,l
  out:=[]StatusEntry{};for rows.Next(){var v StatusEntry;if err=rows.Scan(&v.Seq,&v.Actor,&v.Target,&v.Suspended,&v.Reason,&v.CreatedAt);err!=nil{rows.Close();return nil,err};out=append(out,v)}
  err=rows.Err();rows.Close();if err!=nil{return nil,err};return out,tx.Commit()
 }
+
+type AccountStats struct{
+ Total int64 `json:"total"`
+ Active int64 `json:"active"`
+ Suspended int64 `json:"suspended"`
+ Verified int64 `json:"verified"`
+ Staff int64 `json:"staff"`
+}
+func(p Postgres) AdminAccountStats(ctx context.Context,hash []byte)(AccountStats,error){
+ tx,err:=p.DB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true,Isolation:sql.LevelRepeatableRead});if err!=nil{return AccountStats{},err};defer tx.Rollback()
+ if _,err=adminActor(ctx,tx,hash);err!=nil{return AccountStats{},err}
+ var v AccountStats
+ err=tx.QueryRowContext(ctx,`SELECT count(*),count(*) FILTER(WHERE NOT suspended),count(*) FILTER(WHERE suspended),count(*) FILTER(WHERE email_verified_at IS NOT NULL),count(*) FILTER(WHERE EXISTS(SELECT 1 FROM account_roles ar WHERE ar.account_id=accounts.id)) FROM accounts`).Scan(&v.Total,&v.Active,&v.Suspended,&v.Verified,&v.Staff)
+ if err!=nil{return AccountStats{},err};return v,tx.Commit()
+}

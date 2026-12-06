@@ -99,3 +99,5 @@ Community posts and timelines, bans and page publishing permissions are integrat
 Community administration includes avatars/covers, transfer, reversible archiving, counters, audit and post hiding/restoration. See [Community administration](docs/community-api.md#administration-and-media).
 
 Administration Service (8090) provides account listing, suspension/reactivation and status audit via Identity. See [Administration API](docs/admin-api.md).
+
+Admin now requires `ADMIN_DATABASE_URL`; configure `ADMIN_SERVICE_KEYS` with a dedicated gateway key and `GATEWAY_ADMIN_KEY` in Gateway. Start Admin before normal API traffic. See [Global settings](docs/admin-api.md#global-settings).

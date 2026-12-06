@@ -24,7 +24,7 @@ func registerAdmin(mux *http.ServeMux,origin string,transport http.RoundTripper)
   },ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){httpkit.JSON(w,502,map[string]string{"error":"admin_unavailable"})}}
  }
  limiter:=ratelimit.New(30,time.Minute,10000)
- for _,pattern:=range []string{"GET /status","GET /accounts","PUT /accounts/{id}/status","GET /audit/accounts"}{
+ for _,pattern:=range []string{"GET /status","GET /accounts","PUT /accounts/{id}/status","GET /audit/accounts","GET /stats/accounts","GET /settings","PUT /settings","GET /audit/settings"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /api/v1/admin"+path,func(w http.ResponseWriter,r *http.Request){
    if proxy==nil{httpkit.JSON(w,503,map[string]string{"error":"admin_unavailable"});return}

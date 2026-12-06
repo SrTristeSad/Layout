@@ -13,16 +13,18 @@ import (
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
 )
 type Identity interface{AdminRequest(context.Context,string,string,string,string,io.Reader)(int,[]byte,error)}
 var idPattern=regexp.MustCompile("^[0-9a-f]{32}$")
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
-func New(identity Identity)http.Handler{
+func New(identity Identity)http.Handler{return NewWithSettings(identity,nil,nil,nil)}
+func NewWithSettings(identity Identity,store SettingsStore,auth Auth,keys *serviceauth.Keyring)http.Handler{
  mux:=http.NewServeMux();slots:=make(chan struct{},8)
  limit:=ratelimit.New(30,time.Minute,10000)
  health:=func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"admin","status":"ok"})}
- mux.HandleFunc("GET /healthz",health);mux.HandleFunc("GET /internal/v1/status",health)
- for _,pattern:=range []string{"GET /accounts","PUT /accounts/{id}/status","GET /audit/accounts"}{
+ mux.HandleFunc("GET /healthz",health);mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store!=nil&&store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};health(w,r)})
+ for _,pattern:=range []string{"GET /accounts","PUT /accounts/{id}/status","GET /audit/accounts","GET /stats/accounts"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /internal/v1"+path,func(w http.ResponseWriter,r *http.Request){
    if len(r.Header.Values("Authorization"))!=1{fail(w,401,"invalid_session");return}
@@ -47,5 +49,6 @@ func New(identity Identity)http.Handler{
    w.Header().Set("Content-Type","application/json");w.WriteHeader(status);_,_=w.Write(data)
   })
  }
+ if store!=nil&&auth!=nil{registerSettings(mux,store,auth,keys)}
  return mux
 }
