@@ -28,6 +28,9 @@ var administrationMigration string
 //go:embed migrations/006_account_penalties.sql
 var penaltyMigration string
 
+//go:embed migrations/007_appeal_sessions.sql
+var appealMigration string
+
 var ErrMissing = errors.New("not found")
 var ErrConflict = errors.New("conflict")
 
@@ -60,7 +63,7 @@ func (p Postgres) Migrate(ctx context.Context) error {
  defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716421)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS identity_schema_versions (version INTEGER PRIMARY KEY)");err!=nil{return err}
- for i, migration:=range []string{initialMigration,actionMigration,roleMigration,mfaMigration,administrationMigration,penaltyMigration}{
+ for i, migration:=range []string{initialMigration,actionMigration,roleMigration,mfaMigration,administrationMigration,penaltyMigration,appealMigration}{
   version:=i+1
   var exists bool
   if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM identity_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
@@ -114,6 +117,7 @@ func (p Postgres) Revoke(ctx context.Context,hash []byte)error{
  func (p Postgres) PurgeExpired(ctx context.Context)(int64,error){
   result,err:=p.DB.ExecContext(ctx,"DELETE FROM sessions WHERE expires_at<=now()")
   if err!=nil{return 0,err}
+  if _,err=p.DB.ExecContext(ctx,"DELETE FROM appeal_sessions WHERE expires_at<=now()");err!=nil{return 0,err}
   if _,err=p.DB.ExecContext(ctx,"DELETE FROM account_actions WHERE expires_at<=now()");err!=nil{return 0,err}
   if _,err=p.DB.ExecContext(ctx,"UPDATE accounts SET mfa_pending=NULL,mfa_pending_until=NULL,mfa_pending_version=NULL WHERE mfa_pending_until<=now()");err!=nil{return 0,err}
   return result.RowsAffected()

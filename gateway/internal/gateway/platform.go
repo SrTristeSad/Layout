@@ -35,7 +35,7 @@ func WithPlatformConfig(next http.Handler,source PlatformSource)http.Handler{
   _,pattern:=mux.Handler(r)
   if pattern==""||pattern=="GET /healthz"||strings.Contains(pattern," /api/v1/admin/"){next.ServeHTTP(w,r);return}
   switch pattern{
-  case "POST /api/v1/identity/login","POST /api/v1/identity/logout","POST /api/v1/identity/logout-all","GET /api/v1/identity/me","GET /api/v1/identity/permissions","POST /api/v1/identity/password/reset/request","POST /api/v1/identity/password/reset/confirm","POST /api/v1/identity/email/verification/request","POST /api/v1/identity/email/verification/confirm","POST /api/v1/identity/mfa/setup","POST /api/v1/identity/mfa/confirm","POST /api/v1/identity/mfa/disable":
+  case "POST /api/v1/identity/appeals/login","POST /api/v1/identity/appeals/logout","GET /api/v1/moderation/appeals/warnings","POST /api/v1/moderation/appeals/warnings/{id}","POST /api/v1/identity/login","POST /api/v1/identity/logout","POST /api/v1/identity/logout-all","GET /api/v1/identity/me","GET /api/v1/identity/permissions","POST /api/v1/identity/password/reset/request","POST /api/v1/identity/password/reset/confirm","POST /api/v1/identity/email/verification/request","POST /api/v1/identity/email/verification/confirm","POST /api/v1/identity/mfa/setup","POST /api/v1/identity/mfa/confirm","POST /api/v1/identity/mfa/disable":
    next.ServeHTTP(w,r);return
   }
   cfg,ok:=get(r.Context());if !ok{httpkit.JSON(w,503,map[string]string{"error":"settings_unavailable"});return}

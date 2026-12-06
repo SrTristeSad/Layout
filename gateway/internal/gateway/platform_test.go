@@ -11,7 +11,7 @@ type configFake struct{v platformconfig.Config;err error;calls int}
 func(c *configFake) Get(context.Context)(platformconfig.Config,error){c.calls++;return c.v,c.err}
 func TestPlatformPolicy(t *testing.T){
  mux:=http.NewServeMux()
- for _,pattern:=range []string{"GET /api/v1","GET /healthz","POST /api/v1/identity/register","POST /api/v1/identity/login","PUT /api/v1/admin/settings","POST /api/v1/chat/conversations","POST /api/v1/chat/conversations/{id}/messages","GET /api/v1/chat/conversations","POST /api/v1/community/communities","POST /api/v1/content/communities/{community}/posts","GET /api/v1/feed/timeline"}{
+ for _,pattern:=range []string{"GET /api/v1","GET /healthz","POST /api/v1/identity/register","POST /api/v1/identity/login","POST /api/v1/identity/appeals/login","POST /api/v1/identity/appeals/logout","GET /api/v1/moderation/appeals/warnings","POST /api/v1/moderation/appeals/warnings/{id}","PUT /api/v1/admin/settings","POST /api/v1/chat/conversations","POST /api/v1/chat/conversations/{id}/messages","GET /api/v1/chat/conversations","POST /api/v1/community/communities","POST /api/v1/content/communities/{community}/posts","GET /api/v1/feed/timeline"}{
   mux.HandleFunc(pattern,func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
  }
  f:=&configFake{v:platformconfig.Config{Name:"Layout",Revision:1,Registration:false,Chat:false,Community:false}}
@@ -33,4 +33,8 @@ func TestPlatformPolicy(t *testing.T){
  check(h,"POST","/api/v1/identity/register",503)
  check(h,"PUT","/api/v1/admin/settings",204)
  check(h,"GET","/healthz",204)
+ check(h,"POST","/api/v1/identity/appeals/login",204)
+ check(h,"POST","/api/v1/identity/appeals/logout",204)
+ check(h,"GET","/api/v1/moderation/appeals/warnings",204)
+ check(h,"POST","/api/v1/moderation/appeals/warnings/abc",204)
 }

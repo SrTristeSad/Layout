@@ -15,6 +15,7 @@ func registerIntrospection(mux *http.ServeMux,store Store,keys *serviceauth.Keyr
  registerSocialLookup(mux,store,keys)
  registerAccountAdmin(mux,store,keys)
  registerAccountPenalties(mux,store,keys)
+ registerAppealIntrospection(mux,store,keys)
  limit:=ratelimit.New(1200,time.Minute,128)
  mux.HandleFunc("POST /internal/v1/session/introspect",func(w http.ResponseWriter,r *http.Request){
   name,ok:=keys.Authenticate(r)

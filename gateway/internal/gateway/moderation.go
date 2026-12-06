@@ -24,7 +24,7 @@ func registerModeration(mux *http.ServeMux,origin string,transport http.RoundTri
   },ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){httpkit.JSON(w,502,map[string]string{"error":"moderation_unavailable"})}}
  }
  limiter:=ratelimit.New(60,time.Minute,10000)
- for _,pattern:=range []string{"GET /status","POST /reports","GET /reports/me","GET /warnings/me","POST /warnings/{id}/appeal","GET /cases","GET /cases/{id}","PUT /cases/{id}/action","GET /cases/{id}/audit","GET /cases/{id}/enforcement","PUT /cases/{id}/enforcement","POST /cases/{id}/requeue"}{
+ for _,pattern:=range []string{"GET /status","POST /reports","GET /reports/me","GET /warnings/me","GET /appeals/warnings","POST /appeals/warnings/{id}","POST /warnings/{id}/appeal","GET /cases","GET /cases/{id}","PUT /cases/{id}/action","GET /cases/{id}/audit","GET /cases/{id}/enforcement","PUT /cases/{id}/enforcement","POST /cases/{id}/requeue"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /api/v1/moderation"+path,func(w http.ResponseWriter,r *http.Request){
    if proxy==nil{httpkit.JSON(w,503,map[string]string{"error":"moderation_unavailable"});return}

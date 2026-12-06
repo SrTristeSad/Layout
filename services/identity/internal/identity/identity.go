@@ -54,6 +54,8 @@ func NewWithServices(store Store,recovery *Recovery,mfa *MFA,keys *serviceauth.K
  })
  mux.HandleFunc("POST /internal/v1/register",h.register)
  mux.HandleFunc("POST /internal/v1/login",h.login)
+ mux.HandleFunc("POST /internal/v1/appeals/login",h.appealLogin)
+ mux.HandleFunc("POST /internal/v1/appeals/logout",h.appealLogout)
  mux.HandleFunc("GET /internal/v1/me",h.me)
  mux.HandleFunc("POST /internal/v1/logout",h.logout)
  mux.HandleFunc("POST /internal/v1/logout-all",h.logoutAll)

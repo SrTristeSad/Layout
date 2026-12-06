@@ -58,6 +58,8 @@ func New(store Store,identity Identity,posts Posts)http.Handler{
   "GET /cases/{id}/enforcement":h.enforcement,"PUT /cases/{id}/enforcement":h.setEnforcement,"POST /cases/{id}/requeue":h.requeue,
   "GET /cases":h.queue,"GET /cases/{id}":h.detail,"PUT /cases/{id}/action":h.change,"GET /cases/{id}/audit":h.auditList,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(true,fn))}
+ mux.HandleFunc("GET /internal/v1/appeals/warnings",h.restricted(h.warnings))
+ mux.HandleFunc("POST /internal/v1/appeals/warnings/{id}",h.restricted(h.appeal))
  return mux
 }
 func decode(w http.ResponseWriter,r *http.Request,v any)bool{

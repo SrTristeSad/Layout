@@ -44,7 +44,7 @@ func NewWithModeration(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,
    p.Out.Header.Del("X-User-Role")
    p.Out.Header.Del("X-Layout-Service")
    p.Out.Header.Del("X-Layout-Service-Key")
-   if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" && p.In.PathValue("operation") != "logout-all" && p.In.PathValue("operation") != "email/verification/request" && p.In.PathValue("operation") != "permissions" && p.In.PathValue("operation") != "roles/grant" && p.In.PathValue("operation") != "roles/revoke" && p.In.PathValue("operation") != "mfa/setup" && p.In.PathValue("operation") != "mfa/confirm" && p.In.PathValue("operation") != "mfa/disable" { p.Out.Header.Del("Authorization") }
+   if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" && p.In.PathValue("operation") != "logout-all" && p.In.PathValue("operation") != "email/verification/request" && p.In.PathValue("operation") != "permissions" && p.In.PathValue("operation") != "roles/grant" && p.In.PathValue("operation") != "roles/revoke" && p.In.PathValue("operation") != "mfa/setup" && p.In.PathValue("operation") != "mfa/confirm" && p.In.PathValue("operation") != "mfa/disable" && p.In.PathValue("operation") != "appeals/logout" { p.Out.Header.Del("Authorization") }
    p.Out.Header.Del("Cookie")
    p.SetXForwarded()
   },
@@ -62,11 +62,11 @@ func NewWithModeration(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,
  mux.HandleFunc("GET /api/v1",func(w http.ResponseWriter,r *http.Request){
   httpkit.JSON(w,200,map[string]string{"name":"Layout","version":"v1"})
  })
- for _, route := range []struct{method, operation string}{{"GET","status"},{"POST","register"},{"POST","login"},{"GET","me"},{"POST","logout"},{"POST","logout-all"},{"POST","email/verification/request"},{"POST","email/verification/confirm"},{"POST","password/reset/request"},{"POST","password/reset/confirm"},{"GET","permissions"},{"POST","roles/grant"},{"POST","roles/revoke"},{"POST","mfa/setup"},{"POST","mfa/confirm"},{"POST","mfa/disable"}} {
+ for _, route := range []struct{method, operation string}{{"GET","status"},{"POST","register"},{"POST","login"},{"POST","appeals/login"},{"POST","appeals/logout"},{"GET","me"},{"POST","logout"},{"POST","logout-all"},{"POST","email/verification/request"},{"POST","email/verification/confirm"},{"POST","password/reset/request"},{"POST","password/reset/confirm"},{"GET","permissions"},{"POST","roles/grant"},{"POST","roles/revoke"},{"POST","mfa/setup"},{"POST","mfa/confirm"},{"POST","mfa/disable"}} {
   operation:=route.operation
   mux.HandleFunc(route.method+" /api/v1/identity/"+operation,func(w http.ResponseWriter,r *http.Request){
    var limiter *ratelimit.Limiter
-   switch operation {case "login":limiter=loginLimit;case "register":limiter=registerLimit;case "email/verification/request","email/verification/confirm","password/reset/request","password/reset/confirm","mfa/setup","mfa/confirm","mfa/disable":limiter=actionLimit}
+   switch operation {case "login","appeals/login":limiter=loginLimit;case "register":limiter=registerLimit;case "email/verification/request","email/verification/confirm","password/reset/request","password/reset/confirm","mfa/setup","mfa/confirm","mfa/disable":limiter=actionLimit}
    if limiter!=nil {
     if ok,retry:=limiter.Allow(clientKey(r.RemoteAddr),time.Now());!ok{
      w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10))

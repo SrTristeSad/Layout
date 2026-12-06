@@ -166,13 +166,44 @@ A new login is required after access becomes available; existing credentials
 and enrolled MFA remain. Synchronize database clocks across hosts.
 
 Account warnings can be appealed using the existing authenticated route
-before suspension or after login becomes available. While suspended, users
-cannot authenticate to submit a new appeal; a separate restricted appeal
-authentication flow is not implemented. Operators must provide an external
-review channel for active suspensions and administrators can release them.
-Existing pending appeals can still be reviewed. No self-service appeal during
-suspension, evidence capture or decision notifications are implemented.
-Do not deploy punitive workflows to production before implementing and
-testing an accessible appeal channel and evidence review. The general
-account report path still excludes suspended accounts. Account holds do not
-hide previously published content.
+before suspension or after login becomes available. During effective
+suspension use the restricted appeal session below. The general account
+report path still excludes suspended accounts. Account holds do not hide
+previously published content.
+
+## Restricted appeal sessions
+
+| Method | Public endpoint | Purpose |
+|---|---|---|
+| POST | /api/v1/identity/appeals/login | Restricted authentication |
+| GET | /api/v1/moderation/appeals/warnings | Own warning history |
+| POST | /api/v1/moderation/appeals/warnings/{id} | Appeal own warning |
+| POST | /api/v1/identity/appeals/logout | Revoke restricted token |
+
+Login uses the same email/password and optional MFA code as ordinary login.
+It is available only while a manual suspension or live case hold exists.
+The response includes access_token, token_type Bearer, scope
+moderation.appeal and expires_at (15 minutes). Store tokens separately from
+ordinary tokens. Login shares the ordinary password-attempt limiter and
+password hashing capacity; Gateway shares the IP login limit. Unknown or
+ineligible credentials use the same generic invalid_credentials response.
+Enrolled MFA is verified using existing replay protections/recovery codes.
+
+Tokens are hashed in Identity's separate appeal_sessions table. One token
+per account; new login revokes the previous token. Credential version,
+effective suspension, expiration and token hash are checked on every
+restricted introspection. An ordinary session does not authorize restricted
+routes and a restricted session never grants account.self or staff roles.
+Only Moderation can call the internal appeal introspection endpoint with
+its existing service key. No normal profile, feed, chat, content, reports,
+or staff operations are permitted. Gateway keeps these four recovery
+routes available during maintenance or settings outages. All warning data
+remains subject-scoped; no reporter identity or internal decision notes.
+Appeals still use the same one-per-warning transition and independent reviewer.
+A successful appeal releases that case hold, not other holds. This is not
+a general appeal for manually suspended accounts without a moderation case.
+Users without credentials or MFA recovery require an external support
+channel; password recovery for suspended accounts remains unavailable.
+No evidence capture or decision notifications yet. Deploy only after testing
+the complete review and appeal process. Restart Identity to migrate the
+restricted session table, and restart Gateway and Moderation.

@@ -2,6 +2,12 @@ package identity
 
 import (
  "context"
+ "crypto/sha256"
+ "encoding/base64"
+ "encoding/json"
+ "net/http/httptest"
+ "strings"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
  "database/sql"
  "encoding/hex"
  "errors"
@@ -64,6 +70,48 @@ func TestPostgresAccountAdministration(t *testing.T){
  if err=p.CreateMFASession(ctx,ut,user,5,time.Now().Add(time.Hour),nil,"");!errors.Is(err,ErrMissing){t.Fatal("penalized MFA",err)}
  if err=p.ChangeRole(ctx,at,user,"moderator",true);!errors.Is(err,ErrForbidden){t.Fatal("penalized role",err)}
  if exists,e:=p.AccountExists(ctx,user);e!=nil||exists{t.Fatal("penalized exists",exists,e)}
+ // Restricted authentication shares the real password verifier and cannot
+ // mint a normal bearer session even with correct credentials.
+ password:="test-password-for-appeals"
+ salt:=make([]byte,16);digest,err:=derive(password,salt,iterations);if err!=nil{t.Fatal(err)}
+ if _,err=db.ExecContext(ctx,"UPDATE accounts SET password_hash=$2 WHERE id=$1",user,digest);err!=nil{t.Fatal(err)}
+ key:=strings.Repeat("ab",32);keys,err:=serviceauth.Parse(`{"moderation":"`+key+`"}`);if err!=nil{t.Fatal(err)}
+ h:=NewWithServices(p,nil,nil,keys)
+ request:=func(method,path,body,token string,internal bool,want int)string{
+  t.Helper();r:=httptest.NewRequest(method,"/internal/v1/"+path,strings.NewReader(body));r.Header.Set("Content-Type","application/json")
+  if token!=""{r.Header.Set("Authorization","Bearer "+token)}
+  if internal{r.Header.Set(serviceauth.NameHeader,"moderation");r.Header.Set(serviceauth.KeyHeader,key)}
+  w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=want{t.Fatalf("%s: %d %s",path,w.Code,w.Body.String())};return w.Body.String()
+ }
+ login:=`{"email":"user@example.com","password":"`+password+`"}`
+ request("POST","login",login,"",false,401)
+ request("POST","appeals/login",`{"email":"user@example.com","password":"bad"}`,"",false,401)
+ acquire:=func()string{
+  t.Helper()
+  raw:=request("POST","appeals/login",login,"",false,200)
+  var v struct{Token string `json:"access_token"`;Scope string `json:"scope"`}
+  if json.Unmarshal([]byte(raw),&v)!=nil||v.Scope!="moderation.appeal"||len(v.Token)!=43{t.Fatal(raw)}
+  return v.Token
+ }
+ token:=acquire()
+ request("GET","me","",token,false,401)
+ request("POST","session/introspect","",token,true,401)
+ request("POST","appeals/introspect","",token,false,403)
+ if body:=request("POST","appeals/introspect","",token,true,200);!strings.Contains(body,user)||strings.Contains(body,"account.self"){t.Fatal(body)}
+ fresh:=acquire()
+ request("POST","appeals/introspect","",token,true,401)
+ request("POST","appeals/logout","",fresh,false,204)
+ request("POST","appeals/introspect","",fresh,true,401)
+ token=acquire()
+ hash:=sha256.Sum256([]byte(token))
+ if _,err=db.ExecContext(ctx,"UPDATE appeal_sessions SET expires_at=now()-interval '1 second' WHERE token_hash=$1",hash[:]);err!=nil{t.Fatal(err)}
+ request("POST","appeals/introspect","",token,true,401)
+ // A credential rotation invalidates all restricted sessions, not merely normal ones.
+ token=acquire()
+ if _,err=db.ExecContext(ctx,"UPDATE accounts SET credential_version=credential_version+1 WHERE id=$1",user);err!=nil{t.Fatal(err)}
+ request("POST","appeals/introspect","",token,true,401)
+ normal:=base64.RawURLEncoding.EncodeToString(make([]byte,32))
+ request("POST","appeals/introspect","",normal,true,401)
  staffHold:=first;staffHold.Subject=staff;staffHold.CaseID="22112233445566778899aabbccddeeff"
  if err=p.SetAccountPenalty(ctx,staff,staffHold);!errors.Is(err,ErrConflict){t.Fatal("staff penalty",err)}
  release:=first;release.Version=2;release.Active=&no
