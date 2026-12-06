@@ -30,4 +30,12 @@ func TestPostgres(t *testing.T){
  a,err:=p.Session(ctx,hash);if err!=nil||a.ID!=account.ID{t.Fatalf("session: %v",err)}
  if err=p.Revoke(ctx,hash);err!=nil{t.Fatal(err)}
  if _,err=p.Session(ctx,hash);!errors.Is(err,ErrMissing){t.Fatalf("revocation: %v",err)}
+ hash2,err:=randomBytes(32);if err!=nil{t.Fatal(err)}
+ if err=p.CreateSession(ctx,hash,account.ID,time.Now().Add(time.Hour));err!=nil{t.Fatal(err)}
+ if err=p.CreateSession(ctx,hash2,account.ID,time.Now().Add(time.Hour));err!=nil{t.Fatal(err)}
+ if err=p.RevokeAll(ctx,hash);err!=nil{t.Fatal(err)}
+ if _,err=p.Session(ctx,hash2);!errors.Is(err,ErrMissing){t.Fatalf("all sessions: %v",err)}
+ if err=p.CreateSession(ctx,hash,account.ID,time.Now().Add(-time.Hour));err!=nil{t.Fatal(err)}
+ if n,err:=p.PurgeExpired(ctx);err!=nil||n<1{t.Fatalf("purge: %d %v",n,err)}
+ if err=p.RevokeAll(ctx,hash);!errors.Is(err,ErrMissing){t.Fatalf("expired session: %v",err)}
 }

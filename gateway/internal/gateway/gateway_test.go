@@ -40,3 +40,29 @@ func TestInvalidUpstream(t *testing.T){
   if _,err:=New(u);err==nil{t.Errorf("accepted %q",u)}
  }
 }
+
+func TestRateLimitIgnoresForwardedHeader(t *testing.T){
+ upstream:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){w.WriteHeader(200)}))
+ defer upstream.Close()
+ h,err:=New(upstream.URL);if err!=nil{t.Fatal(err)}
+ for i:=0;i<21;i++{
+  r:=httptest.NewRequest("POST","/api/v1/identity/login",nil)
+  r.RemoteAddr="192.0.2.1:12345"
+  r.Header.Set("X-Forwarded-For",strings.Repeat("1",i+1))
+  w:=httptest.NewRecorder();h.ServeHTTP(w,r)
+  want:=200;if i==20{want=429}
+  if w.Code!=want{t.Fatalf("attempt %d: %d",i,w.Code)}
+  if want==429 && w.Header().Get("Retry-After")==""{t.Fatal("missing Retry-After")}
+ }
+ r:=httptest.NewRequest("POST","/api/v1/identity/login",nil);r.RemoteAddr="192.0.2.2:12345"
+ w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=200{t.Fatal("unrelated client blocked")}
+}
+func TestLogoutAllForwardsBearer(t *testing.T){
+ upstream:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  if r.URL.Path!="/internal/v1/logout-all"||r.Header.Get("Authorization")!="Bearer token"{http.Error(w,"bad forwarding",400);return};w.WriteHeader(204)
+ }))
+ defer upstream.Close()
+ h,err:=New(upstream.URL);if err!=nil{t.Fatal(err)}
+ r:=httptest.NewRequest("POST","/api/v1/identity/logout-all",nil);r.Header.Set("Authorization","Bearer token")
+ w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=204{t.Fatalf("got %d",w.Code)}
+}

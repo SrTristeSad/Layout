@@ -6,9 +6,12 @@ import (
  "net/http"
  "net/http/httputil"
  "net/url"
+ "net/netip"
+ "strconv"
  "time"
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
+ "github.com/SrTristeSad/Layout/packages/ratelimit"
 )
 
 func New(identityURL string) (http.Handler,error) {
@@ -29,7 +32,7 @@ func New(identityURL string) (http.Handler,error) {
    p.Out.URL.RawPath=""
    p.Out.Header.Del("X-User-ID")
    p.Out.Header.Del("X-User-Role")
-   if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" { p.Out.Header.Del("Authorization") }
+   if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" && p.In.PathValue("operation") != "logout-all" { p.Out.Header.Del("Authorization") }
    p.Out.Header.Del("Cookie")
    p.SetXForwarded()
   },
@@ -37,6 +40,8 @@ func New(identityURL string) (http.Handler,error) {
    httpkit.JSON(w,http.StatusBadGateway,map[string]string{"error":"identity_unavailable"})
   },
  }
+ loginLimit:=ratelimit.New(20,time.Minute,10000)
+ registerLimit:=ratelimit.New(5,time.Minute,10000)
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){
   httpkit.JSON(w,200,map[string]string{"status":"ok","service":"gateway"})
@@ -44,9 +49,31 @@ func New(identityURL string) (http.Handler,error) {
  mux.HandleFunc("GET /api/v1",func(w http.ResponseWriter,r *http.Request){
   httpkit.JSON(w,200,map[string]string{"name":"Layout","version":"v1"})
  })
- for _, route := range []struct{method, operation string}{{"GET","status"},{"POST","register"},{"POST","login"},{"GET","me"},{"POST","logout"}} {
+ for _, route := range []struct{method, operation string}{{"GET","status"},{"POST","register"},{"POST","login"},{"GET","me"},{"POST","logout"},{"POST","logout-all"}} {
   operation:=route.operation
-  mux.HandleFunc(route.method+" /api/v1/identity/"+operation,func(w http.ResponseWriter,r *http.Request){r.SetPathValue("operation",operation); proxy.ServeHTTP(w,r)})
+  mux.HandleFunc(route.method+" /api/v1/identity/"+operation,func(w http.ResponseWriter,r *http.Request){
+   var limiter *ratelimit.Limiter
+   switch operation {case "login":limiter=loginLimit;case "register":limiter=registerLimit}
+   if limiter!=nil {
+    if ok,retry:=limiter.Allow(clientKey(r.RemoteAddr),time.Now());!ok{
+     w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10))
+     httpkit.JSON(w,429,map[string]string{"error":"rate_limited"});return
+    }
+   }
+   r.SetPathValue("operation",operation); proxy.ServeHTTP(w,r)
+  })
  }
  return mux,nil
 }
+
+ // clientKey deliberately ignores client-supplied forwarding headers.
+ // Group IPv6 addresses by /64 to limit address rotation within a subnet.
+ func clientKey(remote string) string {
+  host,_,err:=net.SplitHostPort(remote)
+  if err!=nil{return "unknown"}
+  addr,err:=netip.ParseAddr(host)
+  if err!=nil{return "unknown"}
+  addr=addr.Unmap().WithZone("")
+  if addr.Is6(){return netip.PrefixFrom(addr,64).Masked().String()}
+  return addr.String()
+ }

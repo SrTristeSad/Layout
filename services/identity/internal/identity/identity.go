@@ -14,9 +14,11 @@ import (
  "net/http"
  "net/mail"
  "strings"
+ "strconv"
  "time"
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
+ "github.com/SrTristeSad/Layout/packages/ratelimit"
 )
 
 const iterations = 600000
@@ -25,12 +27,13 @@ const sessionTTL = 24*time.Hour
 type handler struct {
  store Store
  slots chan struct{}
+ loginLimit *ratelimit.Limiter
 }
 
 type credentials struct { Email string `json:"email"`; Password string `json:"password"` }
 
 func New(store Store) http.Handler {
- h:=&handler{store:store,slots:make(chan struct{},4)}
+ h:=&handler{store:store,slots:make(chan struct{},4),loginLimit:ratelimit.New(10,5*time.Minute,10000)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){
   httpkit.JSON(w,200,map[string]string{"service":"identity","status":"ok"})
@@ -43,6 +46,7 @@ func New(store Store) http.Handler {
  mux.HandleFunc("POST /internal/v1/login",h.login)
  mux.HandleFunc("GET /internal/v1/me",h.me)
  mux.HandleFunc("POST /internal/v1/logout",h.logout)
+ mux.HandleFunc("POST /internal/v1/logout-all",h.logoutAll)
  return mux
 }
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
@@ -80,6 +84,10 @@ func (h *handler) register(w http.ResponseWriter,r *http.Request){
 }
 func (h *handler) login(w http.ResponseWriter,r *http.Request){
  c,ok:=input(w,r);if !ok{return}
+ key:=sha256.Sum256([]byte(c.Email))
+ if allowed,retry:=h.loginLimit.Allow(hex.EncodeToString(key[:]),time.Now());!allowed{
+  w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10));fail(w,429,"rate_limited");return
+ }
  if !h.acquire(w){return};defer h.release()
  stored,err:=h.store.Credential(r.Context(),c.Email)
  missing:=errors.Is(err,ErrMissing)
@@ -113,6 +121,15 @@ func (h *handler) me(w http.ResponseWriter,r *http.Request){
 func (h *handler) logout(w http.ResponseWriter,r *http.Request){
  hash,ok:=tokenHash(r);if !ok{unauthorized(w);return}
  if err:=h.store.Revoke(r.Context(),hash);err!=nil{fail(w,503,"storage_unavailable");return}
+ w.Header().Set("Cache-Control","no-store")
+ w.WriteHeader(204)
+}
+
+func (h *handler) logoutAll(w http.ResponseWriter,r *http.Request){
+ hash,ok:=tokenHash(r);if !ok{unauthorized(w);return}
+ err:=h.store.RevokeAll(r.Context(),hash)
+ if errors.Is(err,ErrMissing){unauthorized(w);return}
+ if err!=nil{fail(w,503,"storage_unavailable");return}
  w.Header().Set("Cache-Control","no-store")
  w.WriteHeader(204)
 }

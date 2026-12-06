@@ -58,6 +58,6 @@ Identity: IDENTITY_ADDR (default 127.0.0.1:8081).
 
 Clients -> gateway -> identity service. Services run as separate native processes. See docs/architecture.md.
 
-Registration, password authentication and revocable 24-hour bearer sessions are implemented. See docs/identity-api.md. PostgreSQL integration tests require IDENTITY_TEST_DATABASE_URL pointing to a disposable database. gRPC, event transport, email verification, rate limiting per client and production TLS are pending. Do not deploy publicly.
+Registration, password authentication and revocable 24-hour bearer sessions, logout-all, expired session cleanup and process-local rate limits are implemented. See docs/identity-api.md. PostgreSQL integration tests require IDENTITY_TEST_DATABASE_URL pointing to a disposable database. gRPC, event transport, email verification, distributed rate limiting and production TLS are pending. Do not deploy publicly.
 
 No proprietary third-party source is included. Commercial licensing is pending; no open-source license is granted.

@@ -31,6 +31,7 @@ type Store interface {
  CreateSession(context.Context,[]byte,string,time.Time) error
  Session(context.Context,[]byte) (Account,error)
  Revoke(context.Context,[]byte) error
+ RevokeAll(context.Context,[]byte) error
  Ping(context.Context) error
 }
 type Postgres struct { DB *sql.DB }
@@ -74,3 +75,16 @@ func (p Postgres) Revoke(ctx context.Context,hash []byte)error{
  _,err:=p.DB.ExecContext(ctx,"DELETE FROM sessions WHERE token_hash=$1",hash)
  return err
 }
+
+ // RevokeAll authenticates the supplied active session and deletes all sessions
+ // for its account in one statement. No client-supplied account ID is accepted.
+ func (p Postgres) RevokeAll(ctx context.Context,hash []byte)error{
+  result,err:=p.DB.ExecContext(ctx,"DELETE FROM sessions WHERE account_id=(SELECT account_id FROM sessions WHERE token_hash=$1 AND expires_at>now())",hash)
+  if err!=nil{return err}
+  n,err:=result.RowsAffected();if err!=nil{return err}
+  if n==0{return ErrMissing};return nil
+ }
+ func (p Postgres) PurgeExpired(ctx context.Context)(int64,error){
+  result,err:=p.DB.ExecContext(ctx,"DELETE FROM sessions WHERE expires_at<=now()")
+  if err!=nil{return 0,err};return result.RowsAffected()
+ }

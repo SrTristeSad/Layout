@@ -4,7 +4,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 
 ## Implemented
 - Gateway: public HTTP routes and an explicit reverse proxy route to identity.
-- Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account and logout.
+- Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling.
 - Independent native executables and direct local execution.
 
 ## Planned
@@ -14,7 +14,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - External REST/OpenAPI; internal gRPC and NATS JetStream are proposed for subsequent stages.
 - PostgreSQL databases and credentials per service, potentially on one physical instance in development. No cross-service database access.
 - Administrative and moderation clients will be distinct from the social web/mobile clients. Their authorization must be enforced server-side.
-- Service authentication, TLS, rate limits, observability, further migrations and automated deployment remain pending.
+- Service authentication, TLS, distributed rate limits, observability, further migrations and automated deployment remain pending.
 
 ## Current boundary
 Both services listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
