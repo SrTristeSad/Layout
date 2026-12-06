@@ -32,6 +32,8 @@ func New(identityURL string) (http.Handler,error) {
    p.Out.URL.RawPath=""
    p.Out.Header.Del("X-User-ID")
    p.Out.Header.Del("X-User-Role")
+   p.Out.Header.Del("X-Layout-Service")
+   p.Out.Header.Del("X-Layout-Service-Key")
    if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" && p.In.PathValue("operation") != "logout-all" && p.In.PathValue("operation") != "email/verification/request" && p.In.PathValue("operation") != "permissions" && p.In.PathValue("operation") != "roles/grant" && p.In.PathValue("operation") != "roles/revoke" && p.In.PathValue("operation") != "mfa/setup" && p.In.PathValue("operation") != "mfa/confirm" && p.In.PathValue("operation") != "mfa/disable" { p.Out.Header.Del("Authorization") }
    p.Out.Header.Del("Cookie")
    p.SetXForwarded()

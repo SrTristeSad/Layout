@@ -5,16 +5,17 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 ## Implemented
 - Gateway: public HTTP routes and an explicit reverse proxy route to identity.
 - Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP, and RBAC with a local first-admin bootstrap and role-change audit, plus optional TOTP MFA with encrypted secrets and single-use recovery codes.
+- Internal session introspection authenticated by per-service credentials, with a reusable Identity client and no direct cross-service database access.
 - Independent native executables and direct local execution.
 
 ## Planned
-- Identity owns credentials, sessions and authentication; owns role assignments and the permission catalog; current RBAC is implemented for Identity. Future services must independently enforce authorization using a trusted Identity connection.
+- Identity owns credentials, sessions and authentication; owns role assignments and the permission catalog; current RBAC is implemented for Identity. Future services must independently enforce authorization using the internal Identity client.
 - Users owns profiles; social owns relationships; posts owns content; feed owns distribution.
 - Media, chat, notifications, administration, moderation, payments and communities follow independently.
 - External REST/OpenAPI; internal gRPC and NATS JetStream are proposed for subsequent stages.
 - PostgreSQL databases and credentials per service, potentially on one physical instance in development. No cross-service database access.
 - Administrative and moderation clients will be distinct from the social web/mobile clients. Their authorization must be enforced server-side.
-- Service authentication, TLS, distributed rate limits, observability, further migrations and automated deployment remain pending.
+- Advanced service authentication (mTLS, credential rotation), server-side TLS, distributed rate limits, observability, further migrations and automated deployment remain pending.
 
 ## Current boundary
 Both services listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.

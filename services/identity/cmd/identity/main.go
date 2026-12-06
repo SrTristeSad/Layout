@@ -10,6 +10,7 @@ import (
  "github.com/SrTristeSad/Layout/services/identity/internal/identity"
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/mailkit"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
 )
 func main(){
  dsn:=os.Getenv("IDENTITY_DATABASE_URL")
@@ -47,5 +48,6 @@ func main(){
  if key:=os.Getenv("IDENTITY_MFA_KEY");key!=""{
   mfa,err=identity.NewMFA(key);if err!=nil{log.Fatal("invalid IDENTITY_MFA_KEY")}
  }
- if err=httpkit.Serve(httpkit.Env("IDENTITY_ADDR","127.0.0.1:8081"),identity.NewWithMFA(store,recovery,mfa));err!=nil{log.Print(err);stopCleanup();<-done;os.Exit(1)}
+ keys,err:=serviceauth.Parse(os.Getenv("IDENTITY_SERVICE_KEYS"));if err!=nil{log.Fatal("invalid IDENTITY_SERVICE_KEYS")}
+ if err=httpkit.Serve(httpkit.Env("IDENTITY_ADDR","127.0.0.1:8081"),identity.NewWithServices(store,recovery,mfa,keys));err!=nil{log.Print(err);stopCleanup();<-done;os.Exit(1)}
 }

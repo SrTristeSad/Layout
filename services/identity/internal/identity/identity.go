@@ -19,6 +19,7 @@ import (
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
 )
 
 const iterations = 600000
@@ -39,6 +40,9 @@ func New(store Store, recovery ...*Recovery) http.Handler {
  return NewWithMFA(store,r,nil)
 }
 func NewWithMFA(store Store,recovery *Recovery,mfa *MFA)http.Handler{
+ return NewWithServices(store,recovery,mfa,nil)
+}
+func NewWithServices(store Store,recovery *Recovery,mfa *MFA,keys *serviceauth.Keyring)http.Handler{
  h:=&handler{store:store,slots:make(chan struct{},4),loginLimit:ratelimit.New(10,5*time.Minute,10000),mfa:mfa}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){
@@ -60,6 +64,7 @@ func NewWithMFA(store Store,recovery *Recovery,mfa *MFA)http.Handler{
  }
  if roles,ok:=store.(RoleStore);ok{registerRoleRoutes(mux,roles)}
  h.mfaRoutes(mux)
+ registerIntrospection(mux,store,keys)
  return mux
 }
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}

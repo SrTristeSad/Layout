@@ -43,7 +43,7 @@ All accounts implicitly have the user role. Verified accounts can additionally r
 | POST | roles/grant | Bearer token and JSON account_id, role |
 | POST | roles/revoke | Bearer token and JSON account_id, role |
 
-Role assignment requires an active verified administrator session. Target must be verified to receive staff roles. Public registration never grants staff roles. Administrators cannot change their own roles; only admin and moderator are mutable through the API. A successful no-op returns 204 without a duplicate audit record. Actual changes and bootstrap are recorded in role_audit. Effective permissions are resolved from the database on every access; clients must not use cached permissions as authority. Custom role/permission management, audit queries and inter-service authorization are pending.
+Role assignment requires an active verified administrator session. Target must be verified to receive staff roles. Public registration never grants staff roles. Administrators cannot change their own roles; only admin and moderator are mutable through the API. A successful no-op returns 204 without a duplicate audit record. Actual changes and bootstrap are recorded in role_audit. Effective permissions are resolved from the database on every access; clients must not use cached permissions as authority. Custom role/permission management, audit queries remain pending. Internal session introspection is documented in service-auth.md.
 
 Initialize the first administrator locally, after registering and verifying the account and obtaining its ID from the account response:
 

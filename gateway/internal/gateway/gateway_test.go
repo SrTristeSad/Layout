@@ -66,3 +66,22 @@ func TestLogoutAllForwardsBearer(t *testing.T){
  r:=httptest.NewRequest("POST","/api/v1/identity/logout-all",nil);r.Header.Set("Authorization","Bearer token")
  w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=204{t.Fatalf("got %d",w.Code)}
 }
+
+func TestInternalCredentialsNotForwarded(t *testing.T){
+ calls:=0
+ upstream:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+  calls++
+  if r.Header.Get("X-Layout-Service")!=""||r.Header.Get("X-Layout-Service-Key")!=""{t.Error("internal credentials forwarded")}
+  w.WriteHeader(200)
+ }))
+ defer upstream.Close()
+ h,err:=New(upstream.URL);if err!=nil{t.Fatal(err)}
+ for _,path:=range []string{"/api/v1/identity/session/introspect","/internal/v1/session/introspect","/api/v1/identity/login"}{
+  r:=httptest.NewRequest("POST",path,nil)
+  r.Header.Set("X-Layout-Service","users");r.Header.Set("X-Layout-Service-Key","untrusted")
+  w:=httptest.NewRecorder();h.ServeHTTP(w,r)
+  want:=404;if path=="/api/v1/identity/login"{want=200}
+  if w.Code!=want{t.Fatalf("%s: %d",path,w.Code)}
+ }
+ if calls!=1{t.Fatalf("unexpected upstream calls: %d",calls)}
+}

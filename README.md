@@ -67,3 +67,5 @@ Optional SMTP configuration enables email verification and password recovery; se
 Initialize the first administrator locally after email verification with `go run ./services/identity/cmd/bootstrap-admin ACCOUNT_ID`; see docs/identity-api.md.
 
 Set a stable, securely generated base64-encoded 32-byte `IDENTITY_MFA_KEY` to enable two-factor enrollment. See docs/identity-api.md for enrollment and recovery details.
+
+Internal session introspection is available for configured services through `IDENTITY_SERVICE_KEYS`. See [internal service authentication](docs/service-auth.md). This endpoint is not exposed by the public gateway.
