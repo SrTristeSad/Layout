@@ -25,7 +25,7 @@ type MFAStore interface {
 // Session validity is checked again after obtaining the lock.
 func lockMFA(ctx context.Context,tx *sql.Tx,id string,version int64,session []byte)error{
  var current int64
- err:=tx.QueryRowContext(ctx,"SELECT credential_version FROM accounts WHERE id=$1 AND NOT suspended FOR UPDATE",id).Scan(&current)
+ err:=tx.QueryRowContext(ctx,"SELECT credential_version FROM accounts WHERE id=$1 AND NOT suspended AND NOT identity_penalized(id) FOR UPDATE",id).Scan(&current)
  if errors.Is(err,sql.ErrNoRows){return ErrMissing};if err!=nil{return err}
  if current!=version{return ErrMissing}
  if session!=nil{

@@ -25,6 +25,9 @@ var mfaMigration string
 //go:embed migrations/005_account_administration.sql
 var administrationMigration string
 
+//go:embed migrations/006_account_penalties.sql
+var penaltyMigration string
+
 var ErrMissing = errors.New("not found")
 var ErrConflict = errors.New("conflict")
 
@@ -57,7 +60,7 @@ func (p Postgres) Migrate(ctx context.Context) error {
  defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716421)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS identity_schema_versions (version INTEGER PRIMARY KEY)");err!=nil{return err}
- for i, migration:=range []string{initialMigration,actionMigration,roleMigration,mfaMigration,administrationMigration}{
+ for i, migration:=range []string{initialMigration,actionMigration,roleMigration,mfaMigration,administrationMigration,penaltyMigration}{
   version:=i+1
   var exists bool
   if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM identity_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
@@ -76,7 +79,7 @@ func (p Postgres) Create(ctx context.Context,c Credential) error {
  return err
 }
 func (p Postgres) Credential(ctx context.Context,email string)(c Credential,err error){
- err=p.DB.QueryRowContext(ctx,"SELECT id,email,email_verified_at IS NOT NULL,mfa_secret IS NOT NULL,password_salt,password_hash,password_iterations,credential_version FROM accounts WHERE email=$1 AND NOT suspended",email).Scan(&c.ID,&c.Email,&c.EmailVerified,&c.MFAEnabled,&c.Salt,&c.Hash,&c.Iterations,&c.Version)
+ err=p.DB.QueryRowContext(ctx,"SELECT id,email,email_verified_at IS NOT NULL,mfa_secret IS NOT NULL,password_salt,password_hash,password_iterations,credential_version FROM accounts WHERE email=$1 AND NOT suspended AND NOT identity_penalized(id)",email).Scan(&c.ID,&c.Email,&c.EmailVerified,&c.MFAEnabled,&c.Salt,&c.Hash,&c.Iterations,&c.Version)
  if errors.Is(err,sql.ErrNoRows){err=ErrMissing}
  return
 }
@@ -84,14 +87,14 @@ func (p Postgres) CreateSession(ctx context.Context,hash []byte,id string,versio
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  var current int64
  var enabled bool
- err=tx.QueryRowContext(ctx,"SELECT credential_version,mfa_secret IS NOT NULL FROM accounts WHERE id=$1 AND NOT suspended FOR UPDATE",id).Scan(&current,&enabled)
+ err=tx.QueryRowContext(ctx,"SELECT credential_version,mfa_secret IS NOT NULL FROM accounts WHERE id=$1 AND NOT suspended AND NOT identity_penalized(id) FOR UPDATE",id).Scan(&current,&enabled)
  if errors.Is(err,sql.ErrNoRows){return ErrMissing};if err!=nil{return err}
  if current!=version||enabled{return ErrMissing}
  if _,err=tx.ExecContext(ctx,"INSERT INTO sessions(token_hash,account_id,expires_at) VALUES($1,$2,$3)",hash,id,expires);err!=nil{return err}
  return tx.Commit()
 }
 func (p Postgres) Session(ctx context.Context,hash []byte)(a Account,err error){
- err=p.DB.QueryRowContext(ctx,"SELECT a.id,a.email,a.email_verified_at IS NOT NULL,a.mfa_secret IS NOT NULL FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT a.suspended",hash).Scan(&a.ID,&a.Email,&a.EmailVerified,&a.MFAEnabled)
+ err=p.DB.QueryRowContext(ctx,"SELECT a.id,a.email,a.email_verified_at IS NOT NULL,a.mfa_secret IS NOT NULL FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now() AND NOT a.suspended AND NOT identity_penalized(a.id)",hash).Scan(&a.ID,&a.Email,&a.EmailVerified,&a.MFAEnabled)
  if errors.Is(err,sql.ErrNoRows){err=ErrMissing}
  return
 }

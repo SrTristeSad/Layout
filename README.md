@@ -105,3 +105,5 @@ Admin now requires `ADMIN_DATABASE_URL`; configure `ADMIN_SERVICE_KEYS` with a d
 Moderation Service (8091) provides authenticated reports, staff review queues, case assignment, warnings, appeals and audit. Configure `MODERATION_DATABASE_URL` and `MODERATION_IDENTITY_KEY`; see [Moderation API](docs/moderation-api.md).
 
 Moderation supports global post holds and reversal with durable delivery. Configure `MODERATION_POSTS_KEY` and `POSTS_SERVICE_KEYS`; see [global enforcement](docs/moderation-api.md#global-post-enforcement).
+
+Moderation now supports temporary and indefinite account holds with independent manual suspension and SQL-based expiry in Identity. See [Account penalties](docs/moderation-api.md#account-penalties), including the current appeal limitations.

@@ -37,15 +37,25 @@ func(c *PostClient) Author(ctx context.Context,id,authorization string)(string,e
  return v.Author,nil
 }
 
-type EnforcementClient struct{posts *PostClient;key string}
+type EnforcementClient struct{posts *PostClient;key string;identity *PostClient;identityKey string}
 func NewEnforcementClient(posts *PostClient,key string)(*EnforcementClient,error){
- if posts==nil||!serviceauth.ValidCredential("moderation",key){return nil,ErrState};return &EnforcementClient{posts,key},nil
+ if posts==nil||!serviceauth.ValidCredential("moderation",key){return nil,ErrState};return &EnforcementClient{posts:posts,key:key},nil
+}
+func(c *EnforcementClient) WithIdentity(origin,key string)error{
+ if !serviceauth.ValidCredential("moderation",key){return ErrState}
+ client,err:=NewPostClient(origin);if err!=nil{return err}
+ c.identity=client;c.identityKey=key;return nil
 }
 func(c *EnforcementClient) Apply(ctx context.Context,cmd Command)(string,error){
  if !idPattern.MatchString(cmd.PostID){return "",ErrState}
  data,err:=json.Marshal(cmd);if err!=nil{return "",err}
- r,err:=http.NewRequestWithContext(ctx,"PUT",c.posts.origin+"/internal/v1/platform-moderation/posts/"+cmd.PostID,bytes.NewReader(data));if err!=nil{return "",err}
- r.Header.Set("Content-Type","application/json");r.Header.Set(serviceauth.NameHeader,"moderation");r.Header.Set(serviceauth.KeyHeader,c.key)
- resp,err:=c.posts.http.Do(r);if err!=nil{return "",err};defer resp.Body.Close()
+ client,key,path:=c.posts,c.key,"/internal/v1/platform-moderation/posts/"
+ if cmd.TargetType=="account"{
+  if c.identity==nil||cmd.PostID!=cmd.Subject{return "",ErrState}
+  client,key,path=c.identity,c.identityKey,"/internal/v1/platform-moderation/accounts/"
+ }else if cmd.TargetType!="post"{return "",ErrState}
+ r,err:=http.NewRequestWithContext(ctx,"PUT",client.origin+path+cmd.PostID,bytes.NewReader(data));if err!=nil{return "",err}
+ r.Header.Set("Content-Type","application/json");r.Header.Set(serviceauth.NameHeader,"moderation");r.Header.Set(serviceauth.KeyHeader,key)
+ resp,err:=client.http.Do(r);if err!=nil{return "",err};defer resp.Body.Close()
  switch resp.StatusCode{case 204:return "applied",nil;case 404:return "target_missing",nil;case 409:return "conflict",nil;default:return "",ErrState}
 }

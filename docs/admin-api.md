@@ -109,3 +109,5 @@ suspended), suspended, verified, staff (explicit role assignments).
 Active does not mean currently online. No tracking of activity, traffic,
 revenue or content metrics is implemented yet. Counts may become expensive
 at scale; this first version is intended for low-volume admin use.
+
+Account listing now returns effective suspended (manual or live moderation hold) and administrative_suspension (manual only). Account statistics count effective suspension. PUT /accounts/{id}/status changes only the independent manual flag; it cannot release a moderation hold. See [Account penalties](moderation-api.md#account-penalties).

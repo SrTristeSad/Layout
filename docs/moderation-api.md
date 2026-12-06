@@ -130,3 +130,49 @@ An in-flight read can race with the enforcement commit. No global account
 suspension automation, time-limited penalties, evidence capture, decision
 notifications or private-content staff review yet. Existing administrative
 suspension in Identity remains independent. Keep service credentials secret.
+
+## Account penalties
+
+The enforcement endpoint now also handles warned account cases. Only a
+platform administrator who is the assigned reviewer may impose an account
+penalty. A different administrator not involved in the case may release it.
+POST /cases/{id}/requeue remains available before decision. An accepted
+appeal releases the case hold, including account holds.
+
+PUT /api/v1/moderation/cases/{id}/enforcement:
+
+    {"active":true,"note":"Reviewed account violation","duration_seconds":86400}
+
+duration_seconds is optional for account holds; omit or null for indefinite
+suspension. Temporary duration is 60–31,536,000 seconds (one year).
+For post holds and release requests, omit duration_seconds. Use active:false
+and a reason to release a hold. The deadline is calculated at decision time
+using the Moderation database clock, not delivery time; retries do not extend
+it. An expired command received late records the version without revoking
+sessions. The API's active field denotes the desired hold flag, not effective
+suspension; an active hold with expires_at in the past is expired. The outcome
+and applied_version still describe delivery, not the current effective state
+of the account. Null expires_at means no automatic expiry.
+
+The existing MODERATION_IDENTITY_KEY is now also trusted for private
+versioned account enforcement commands; keep it private. Identity validates
+the subject and serializes holds with role changes and administrative
+suspension. Staff accounts are protected from live holds. Identity stores
+per-case versions; effective access is denied when any unexpired case hold
+or independent manual suspension exists. Application of a live hold revokes
+sessions, rotates credential version, clears pending MFA and reset/verification
+tokens. Expiry is evaluated directly by Identity SQL, without a worker.
+A new login is required after access becomes available; existing credentials
+and enrolled MFA remain. Synchronize database clocks across hosts.
+
+Account warnings can be appealed using the existing authenticated route
+before suspension or after login becomes available. While suspended, users
+cannot authenticate to submit a new appeal; a separate restricted appeal
+authentication flow is not implemented. Operators must provide an external
+review channel for active suspensions and administrators can release them.
+Existing pending appeals can still be reviewed. No self-service appeal during
+suspension, evidence capture or decision notifications are implemented.
+Do not deploy punitive workflows to production before implementing and
+testing an accessible appeal channel and evidence review. The general
+account report path still excludes suspended accounts. Account holds do not
+hide previously published content.

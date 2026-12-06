@@ -13,6 +13,9 @@ var migration string
 
 //go:embed migrations/002_enforcement.sql
 var enforcementMigration string
+
+//go:embed migrations/003_account_enforcement.sql
+var accountMigration string
 var ErrMissing=errors.New("case not found")
 var ErrForbidden=errors.New("case action forbidden")
 var ErrState=errors.New("invalid case state")
@@ -54,7 +57,7 @@ func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716511)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS moderation_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- for i,sqlText:=range []string{migration,enforcementMigration}{
+ for i,sqlText:=range []string{migration,enforcementMigration,accountMigration}{
   version:=i+1;var exists bool
   if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM moderation_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
   if !exists{if _,err=tx.ExecContext(ctx,sqlText);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO moderation_schema_versions VALUES($1)",version);err!=nil{return err}}
@@ -120,7 +123,7 @@ func(p Postgres) Change(ctx context.Context,id,actor,action,note string)(Case,er
  out,err:=scan(tx.QueryRowContext(ctx,"UPDATE moderation_cases SET status=$2,assignee_id=$3,decision_note=$4,appeal_status=$5,appeal_text=$6,appeal_reviewer=$7,updated_at=clock_timestamp() WHERE id=$1 RETURNING "+cols,id,v.Status,v.Assignee,v.DecisionNote,v.AppealStatus,v.AppealText,v.AppealReviewer))
  if err!=nil{return Case{},err}
  if action=="accept_appeal"{
-  if _,err=tx.ExecContext(ctx,"UPDATE post_enforcement SET active=false,version=version+1,actor_id=$2,outcome='pending',next_attempt=clock_timestamp(),updated_at=clock_timestamp() WHERE case_id=$1 AND active",id,actor);err!=nil{return Case{},err}
+  if _,err=tx.ExecContext(ctx,"UPDATE case_enforcement SET active=false,version=version+1,actor_id=$2,outcome='pending',next_attempt=clock_timestamp(),updated_at=clock_timestamp() WHERE case_id=$1 AND active",id,actor);err!=nil{return Case{},err}
  }
  if err=audit(ctx,tx,id,actor,action,note);err!=nil{return Case{},err}
  return out,tx.Commit()

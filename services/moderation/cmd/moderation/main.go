@@ -19,6 +19,7 @@ func main(){
  store:=moderation.Postgres{DB:db}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel();if err!=nil{log.Fatal("moderation migration failed")}
  enforcer,err:=moderation.NewEnforcementClient(posts,os.Getenv("MODERATION_POSTS_KEY"));if err!=nil{log.Fatal("invalid MODERATION_POSTS_KEY")}
+ if err=enforcer.WithIdentity(httpkit.Env("IDENTITY_URL","http://127.0.0.1:8081"),os.Getenv("MODERATION_IDENTITY_KEY"));err!=nil{log.Fatal("invalid Identity enforcement configuration")}
  worker,stop:=context.WithCancel(context.Background());done:=make(chan struct{})
  go func(){defer close(done);store.RunEnforcement(worker,enforcer)}();defer func(){stop();<-done}()
  if err=httpkit.Serve(httpkit.Env("MODERATION_ADDR","127.0.0.1:8091"),moderation.New(store,auth,posts));err!=nil{log.Fatal(err)}

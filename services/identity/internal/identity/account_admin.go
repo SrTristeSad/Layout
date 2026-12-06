@@ -11,6 +11,7 @@ type AdminAccount struct{
  Email string `json:"email"`
  Verified bool `json:"email_verified"`
  Suspended bool `json:"suspended"`
+ AdministrativeSuspension bool `json:"administrative_suspension"`
  Staff bool `json:"staff"`
  CreatedAt time.Time `json:"created_at"`
 }
@@ -33,7 +34,7 @@ func adminActor(ctx context.Context,tx *sql.Tx,hash []byte)(string,error){
  SELECT 1 FROM account_roles ar JOIN role_permissions rp ON rp.role_name=ar.role_name
  WHERE ar.account_id=a.id AND rp.permission_name='identity.accounts.manage')
  FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1
- AND s.expires_at>clock_timestamp() AND NOT a.suspended`,hash).Scan(&actor,&allowed)
+ AND s.expires_at>clock_timestamp() AND NOT a.suspended AND NOT identity_penalized(a.id)`,hash).Scan(&actor,&allowed)
  if errors.Is(err,sql.ErrNoRows){return "",ErrMissing};if err!=nil{return "",err}
  if !allowed{return "",ErrForbidden};return actor,nil
 }
@@ -41,11 +42,11 @@ func(p Postgres) AdminAccounts(ctx context.Context,hash []byte,after string,limi
  if limit<1||limit>51{return nil,ErrForbidden}
  tx,err:=p.DB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true,Isolation:sql.LevelRepeatableRead});if err!=nil{return nil,err};defer tx.Rollback()
  if _,err=adminActor(ctx,tx,hash);err!=nil{return nil,err}
- rows,err:=tx.QueryContext(ctx,`SELECT a.id,a.email,a.email_verified_at IS NOT NULL,a.suspended,
+ rows,err:=tx.QueryContext(ctx,`SELECT a.id,a.email,a.email_verified_at IS NOT NULL,(a.suspended OR identity_penalized(a.id)),a.suspended,
  EXISTS(SELECT 1 FROM account_roles ar WHERE ar.account_id=a.id),a.created_at
  FROM accounts a WHERE a.id COLLATE "C">$1 ORDER BY a.id COLLATE "C" LIMIT $2`,after,limit)
  if err!=nil{return nil,err};defer rows.Close()
- out:=[]AdminAccount{};for rows.Next(){var v AdminAccount;if err=rows.Scan(&v.ID,&v.Email,&v.Verified,&v.Suspended,&v.Staff,&v.CreatedAt);err!=nil{rows.Close();return nil,err};out=append(out,v)}
+ out:=[]AdminAccount{};for rows.Next(){var v AdminAccount;if err=rows.Scan(&v.ID,&v.Email,&v.Verified,&v.Suspended,&v.AdministrativeSuspension,&v.Staff,&v.CreatedAt);err!=nil{rows.Close();return nil,err};out=append(out,v)}
  err=rows.Err();rows.Close();if err!=nil{return nil,err};return out,tx.Commit()
 }
 func(p Postgres) AdminSetStatus(ctx context.Context,hash []byte,target string,suspended bool,reason string)error{
@@ -88,6 +89,6 @@ func(p Postgres) AdminAccountStats(ctx context.Context,hash []byte)(AccountStats
  tx,err:=p.DB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true,Isolation:sql.LevelRepeatableRead});if err!=nil{return AccountStats{},err};defer tx.Rollback()
  if _,err=adminActor(ctx,tx,hash);err!=nil{return AccountStats{},err}
  var v AccountStats
- err=tx.QueryRowContext(ctx,`SELECT count(*),count(*) FILTER(WHERE NOT suspended),count(*) FILTER(WHERE suspended),count(*) FILTER(WHERE email_verified_at IS NOT NULL),count(*) FILTER(WHERE EXISTS(SELECT 1 FROM account_roles ar WHERE ar.account_id=accounts.id)) FROM accounts`).Scan(&v.Total,&v.Active,&v.Suspended,&v.Verified,&v.Staff)
+ err=tx.QueryRowContext(ctx,`SELECT count(*),count(*) FILTER(WHERE NOT suspended AND NOT identity_penalized(id)),count(*) FILTER(WHERE suspended OR identity_penalized(id)),count(*) FILTER(WHERE email_verified_at IS NOT NULL),count(*) FILTER(WHERE EXISTS(SELECT 1 FROM account_roles ar WHERE ar.account_id=accounts.id)) FROM accounts`).Scan(&v.Total,&v.Active,&v.Suspended,&v.Verified,&v.Staff)
  if err!=nil{return AccountStats{},err};return v,tx.Commit()
 }

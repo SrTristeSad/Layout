@@ -9,7 +9,7 @@ import(
 )
 type enforcementStore interface{
  Enforcement(context.Context,string)(Enforcement,error)
- SetEnforcement(context.Context,string,string,string,bool,bool)(Enforcement,error)
+ SetTimedEnforcement(context.Context,string,string,string,bool,bool,*int64)(Enforcement,error)
  Requeue(context.Context,string,string,string)(Case,error)
 }
 func(h *handler) enforcement(w http.ResponseWriter,r *http.Request,p identityclient.Principal){
@@ -20,11 +20,11 @@ func(h *handler) enforcement(w http.ResponseWriter,r *http.Request,p identitycli
  out,err:=s.Enforcement(r.Context(),id);if err!=nil{storeError(w,err);return};httpkit.JSON(w,200,out)
 }
 func(h *handler) setEnforcement(w http.ResponseWriter,r *http.Request,p identityclient.Principal){
- var in struct{Active *bool `json:"active"`;Note string `json:"note"`}
+ var in struct{Active *bool `json:"active"`;Note string `json:"note"`;Duration *int64 `json:"duration_seconds"`}
  if !decode(w,r,&in){return};in.Note=strings.TrimSpace(in.Note)
  if in.Active==nil||!validText(in.Note,true){fail(w,400,"invalid_penalty");return}
  s,ok:=h.store.(enforcementStore);if !ok{fail(w,503,"storage_unavailable");return}
- out,err:=s.SetEnforcement(r.Context(),r.PathValue("id"),p.AccountID,in.Note,*in.Active,p.HasPermission("administration.access"))
+ out,err:=s.SetTimedEnforcement(r.Context(),r.PathValue("id"),p.AccountID,in.Note,*in.Active,p.HasPermission("administration.access"),in.Duration)
  if err!=nil{storeError(w,err);return};httpkit.JSON(w,200,out)
 }
 func(h *handler) requeue(w http.ResponseWriter,r *http.Request,p identityclient.Principal){

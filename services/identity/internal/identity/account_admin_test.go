@@ -50,4 +50,34 @@ func TestPostgresAccountAdministration(t *testing.T){
  cred,err:=p.Credential(ctx,"user@example.com");if err!=nil||cred.Version!=3{t.Fatal(cred.Version,err)}
  if err=p.CreateSession(ctx,ut,user,cred.Version,time.Now().Add(time.Hour));err!=nil{t.Fatal(err)}
  entries,err:=p.AdminStatusAudit(ctx,at,0,50);if err!=nil||len(entries)!=2||entries[0].Suspended||!entries[1].Suspended{t.Fatal(entries,err)}
+ // Distinct case holds must not clear the independent administrator flag.
+ yes,no:=true,false
+ first:=AccountPenalty{CaseID:"00112233445566778899aabbccddeeff",Subject:user,Actor:admin,Version:1,Active:&yes}
+ second:=first;second.CaseID="11112233445566778899aabbccddeeff"
+ end:=time.Now().UTC().Truncate(time.Microsecond).Add(time.Hour);second.ExpiresAt=&end
+ if err=p.SetAccountPenalty(ctx,user,first);err!=nil{t.Fatal(err)}
+ if err=p.SetAccountPenalty(ctx,user,first);err!=nil{t.Fatal("duplicate",err)}
+ if err=p.SetAccountPenalty(ctx,user,second);err!=nil{t.Fatal(err)}
+ if _,err=p.Access(ctx,ut);!errors.Is(err,ErrMissing){t.Fatal("session not revoked",err)}
+ if _,err=p.Credential(ctx,"user@example.com");!errors.Is(err,ErrMissing){t.Fatal("penalized login",err)}
+ if err=p.CreateSession(ctx,ut,user,5,time.Now().Add(time.Hour));!errors.Is(err,ErrMissing){t.Fatal("penalized session",err)}
+ if err=p.CreateMFASession(ctx,ut,user,5,time.Now().Add(time.Hour),nil,"");!errors.Is(err,ErrMissing){t.Fatal("penalized MFA",err)}
+ if err=p.ChangeRole(ctx,at,user,"moderator",true);!errors.Is(err,ErrForbidden){t.Fatal("penalized role",err)}
+ if exists,e:=p.AccountExists(ctx,user);e!=nil||exists{t.Fatal("penalized exists",exists,e)}
+ staffHold:=first;staffHold.Subject=staff;staffHold.CaseID="22112233445566778899aabbccddeeff"
+ if err=p.SetAccountPenalty(ctx,staff,staffHold);!errors.Is(err,ErrConflict){t.Fatal("staff penalty",err)}
+ release:=first;release.Version=2;release.Active=&no
+ if err=p.SetAccountPenalty(ctx,user,release);err!=nil{t.Fatal(err)}
+ if err=p.SetAccountPenalty(ctx,user,first);err!=nil{t.Fatal(err)}
+ if _,err=p.Credential(ctx,"user@example.com");!errors.Is(err,ErrMissing){t.Fatal("second hold lost",err)}
+ if err=p.AdminSetStatus(ctx,at,user,true,"manual hold");err!=nil{t.Fatal(err)}
+ // Advance the fixture expiry instead of sleeping. Identity evaluates the
+ // expiry directly, independently of any delivery worker.
+ if _,err=db.ExecContext(ctx,"UPDATE account_penalties SET expires_at=now()-interval '1 second' WHERE case_id=$1",second.CaseID);err!=nil{t.Fatal(err)}
+ if _,err=p.Credential(ctx,"user@example.com");!errors.Is(err,ErrMissing){t.Fatal("manual hold lost",err)}
+ if err=p.AdminSetStatus(ctx,at,user,false,"manual release");err!=nil{t.Fatal(err)}
+ cred,err=p.Credential(ctx,"user@example.com");if err!=nil{t.Fatal("expiration did not restore eligibility",err)}
+ if _,err=p.Session(ctx,ut);!errors.Is(err,ErrMissing){t.Fatal("old session revived",err)}
+ if err=p.CreateSession(ctx,ut,user,cred.Version,time.Now().Add(time.Hour));err!=nil{t.Fatal(err)}
+ stats,err=p.AdminAccountStats(ctx,at);if err!=nil||stats.Suspended!=0{t.Fatal(stats,err)}
 }

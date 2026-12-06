@@ -27,7 +27,7 @@ func (p Postgres) Access(ctx context.Context,hash []byte)(Access,error){
  if err!=nil{return Access{},err};defer tx.Rollback()
  a:=Access{Roles:[]string{"user"},Permissions:[]string{}}
  var verified bool
- err=tx.QueryRowContext(ctx,"SELECT a.id,a.email_verified_at IS NOT NULL FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND NOT a.suspended",hash).Scan(&a.AccountID,&verified)
+ err=tx.QueryRowContext(ctx,"SELECT a.id,a.email_verified_at IS NOT NULL FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND NOT a.suspended AND NOT identity_penalized(a.id)",hash).Scan(&a.AccountID,&verified)
  if errors.Is(err,sql.ErrNoRows){return Access{},ErrMissing};if err!=nil{return Access{},err}
  if verified{
   rows,err:=tx.QueryContext(ctx,"SELECT role_name FROM account_roles WHERE account_id=$1 ORDER BY role_name",a.AccountID)
@@ -57,7 +57,7 @@ func (p Postgres) BootstrapAdmin(ctx context.Context,id string)error{
 }
 func verifiedTarget(ctx context.Context,tx *sql.Tx,id string)error{
  var verified bool
- err:=tx.QueryRowContext(ctx,"SELECT email_verified_at IS NOT NULL AND NOT suspended FROM accounts WHERE id=$1 FOR UPDATE",id).Scan(&verified)
+ err:=tx.QueryRowContext(ctx,"SELECT email_verified_at IS NOT NULL AND NOT suspended AND NOT identity_penalized(id) FROM accounts WHERE id=$1 FOR UPDATE",id).Scan(&verified)
  if errors.Is(err,sql.ErrNoRows){return ErrMissing};if err!=nil{return err}
  if !verified{return ErrForbidden};return nil
 }
@@ -68,7 +68,7 @@ func (p Postgres) ChangeRole(ctx context.Context,hash []byte,target,role string,
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716422)");err!=nil{return err}
  var actor string
  var allowed bool
- err=tx.QueryRowContext(ctx,"SELECT a.id,a.email_verified_at IS NOT NULL AND EXISTS(SELECT 1 FROM account_roles ar JOIN role_permissions rp ON rp.role_name=ar.role_name WHERE ar.account_id=a.id AND rp.permission_name='identity.roles.manage') FROM accounts a JOIN sessions s ON s.account_id=a.id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND NOT a.suspended",hash).Scan(&actor,&allowed)
+ err=tx.QueryRowContext(ctx,"SELECT a.id,a.email_verified_at IS NOT NULL AND EXISTS(SELECT 1 FROM account_roles ar JOIN role_permissions rp ON rp.role_name=ar.role_name WHERE ar.account_id=a.id AND rp.permission_name='identity.roles.manage') FROM accounts a JOIN sessions s ON s.account_id=a.id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp() AND NOT a.suspended AND NOT identity_penalized(a.id)",hash).Scan(&actor,&allowed)
  if errors.Is(err,sql.ErrNoRows){return ErrMissing};if err!=nil{return err}
  if !allowed||actor==target{return ErrForbidden}
  if grant{
