@@ -89,3 +89,5 @@ Chat supports resumable conversation WebSocket streams and ascending REST synchr
 Chat streams include conversation-scoped presence and typing state, with local wakeups after committed writes and database polling fallback. See [Chat API](docs/chat-api.md#conversation-presence-and-typing).
 
 The Notification Service (8088) owns the recipient inbox, read state and preferences; Chat publishes durable outbox events. See [Notification API](docs/notifications-api.md) for native setup and integration boundaries.
+
+Posts and Social now also publish durable notification events. Notifications requires `NOTIFICATIONS_SOCIAL_KEY` for bilateral block filtering; see [Notification API](docs/notifications-api.md#posts-and-social-integration).

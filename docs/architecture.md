@@ -12,7 +12,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Media: private authenticated JPEG/PNG storage, image sanitization, on-demand image variants, read-time SHA-256 integrity verification, owner quotas, local storage adapter and separate metadata database.
 - Resource-scoped image attachments for Posts and Users, with authenticated Media access and optional Users block filtering.
 - Chat: independent PostgreSQL database, one-to-one conversations, ordered and idempotent text messages, participant-only history, read watermarks, resumable WebSocket streams, conversation-scoped presence/typing, bounded local wakeups and social block checks.
-- Notifications: independent inbox, preferences, scoped idempotent event ingestion and durable Chat outbox delivery.
+- Notifications: independent inbox, preferences, scoped idempotent event ingestion and durable Chat, Posts and Social outbox delivery, bilateral block filtering.
 - Independent native executables and direct local execution.
 
 ## Planned

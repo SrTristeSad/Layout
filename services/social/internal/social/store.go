@@ -7,10 +7,14 @@ import (
  "errors"
 
  _ "github.com/lib/pq"
+ "github.com/SrTristeSad/Layout/packages/notificationkit"
 )
 
 //go:embed migrations/001_relationships.sql
 var migration string
+
+//go:embed migrations/002_notification_outbox.sql
+var outboxMigration string
 var ErrBlocked=errors.New("relationship unavailable")
 var ErrState=errors.New("invalid relationship transition")
 type State struct {
@@ -31,17 +35,16 @@ type Store interface{
  List(context.Context,string,string,string,int)([]string,error)
  Counts(context.Context,string)(Counts,error)
 }
-type Postgres struct{DB *sql.DB}
+type Postgres struct{DB *sql.DB;Notify bool}
 func(p Postgres) Ping(ctx context.Context)error{return p.DB.PingContext(ctx)}
 func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716441)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS social_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- var exists bool
- if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM social_schema_versions WHERE version=1)").Scan(&exists);err!=nil{return err}
- if !exists{
-  if _,err=tx.ExecContext(ctx,migration);err!=nil{return err}
-  if _,err=tx.ExecContext(ctx,"INSERT INTO social_schema_versions(version) VALUES(1)");err!=nil{return err}
+ for i,sqlText:=range []string{migration,outboxMigration}{
+  version:=i+1;var exists bool
+  if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM social_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
+  if !exists{if _,err=tx.ExecContext(ctx,sqlText);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO social_schema_versions VALUES($1)",version);err!=nil{return err}}
  }
  return tx.Commit()
 }
@@ -93,13 +96,25 @@ func(p Postgres) Change(ctx context.Context,actor,target,op string)error{
  var v pair
  err=tx.QueryRowContext(ctx,"SELECT low_follows,high_follows,low_blocks,high_blocks,friends,requester FROM relationship_pairs WHERE low_id=$1 AND high_id=$2",low,high).Scan(&v.lf,&v.hf,&v.lb,&v.hb,&v.friends,&v.requester)
  if err!=nil&&!errors.Is(err,sql.ErrNoRows){return err}
+ before:=v.state(actor,isLow)
  if err=v.change(actor,op,isLow);err!=nil{return err}
+ after:=v.state(actor,isLow)
  if !v.lf&&!v.hf&&!v.lb&&!v.hb&&!v.friends&&!v.requester.Valid{
   _,err=tx.ExecContext(ctx,"DELETE FROM relationship_pairs WHERE low_id=$1 AND high_id=$2",low,high)
  }else{
   _,err=tx.ExecContext(ctx,"INSERT INTO relationship_pairs(low_id,high_id,low_follows,high_follows,low_blocks,high_blocks,friends,requester) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(low_id,high_id) DO UPDATE SET low_follows=EXCLUDED.low_follows,high_follows=EXCLUDED.high_follows,low_blocks=EXCLUDED.low_blocks,high_blocks=EXCLUDED.high_blocks,friends=EXCLUDED.friends,requester=EXCLUDED.requester",low,high,v.lf,v.hf,v.lb,v.hb,v.friends,v.requester)
  }
- if err!=nil{return err};return tx.Commit()
+ if err!=nil{return err}
+ if p.Notify{
+  kind:=""
+  switch op{
+  case "follow":if !before.Following&&after.Following{kind="follow"}
+  case "friend-request":if before.Friendship=="none"&&after.Friendship=="outgoing"{kind="friend_request"}
+  case "friend-accept":if before.Friendship=="incoming"&&after.Friendship=="friends"{kind="friend_accept"}
+  }
+  if kind!=""{if err=notificationkit.Enqueue(ctx,tx,"social",kind,actor,target,actor);err!=nil{return err}}
+ }
+ return tx.Commit()
 }
 func(p Postgres) State(ctx context.Context,actor,target string)(State,error){
  low,high,isLow:=ordered(actor,target);var v pair

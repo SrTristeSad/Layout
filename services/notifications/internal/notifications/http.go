@@ -17,9 +17,12 @@ import (
  "github.com/SrTristeSad/Layout/packages/notificationkit"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
  "github.com/SrTristeSad/Layout/packages/serviceauth"
+ "github.com/SrTristeSad/Layout/packages/socialclient"
 )
 type Auth interface{Introspect(context.Context,string)(identityclient.Principal,error)}
-type handler struct{store Store;auth Auth;keys *serviceauth.Keyring;limit,ingest *ratelimit.Limiter}
+type Social interface{Check(context.Context,string,[]string)(map[string]socialclient.Relation,error);BlockedPeers(context.Context,string)([]string,error)}
+type filteredStore interface{IngestFiltered(context.Context,string,notificationkit.Event,bool)error;ListVisible(context.Context,string,int64,int,bool,[]string)([]Item,error);CountVisible(context.Context,string,[]string)(int64,error)}
+type handler struct{store Store;social Social;auth Auth;keys *serviceauth.Keyring;limit,ingest *ratelimit.Limiter}
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
 func errResponse(w http.ResponseWriter,err error){if errors.Is(err,ErrMissing){fail(w,404,"not_found")}else if errors.Is(err,ErrConflict){fail(w,409,"event_conflict")}else{fail(w,503,"storage_unavailable")}}
 type action func(http.ResponseWriter,*http.Request,string)
@@ -33,8 +36,9 @@ func(h *handler) protected(fn action)http.HandlerFunc{return func(w http.Respons
  if ok,_:=h.limit.Allow(p.AccountID,time.Now());!ok{fail(w,429,"rate_limited");return}
  fn(w,r,p.AccountID)
 }}
-func New(store Store,auth Auth,keys *serviceauth.Keyring)http.Handler{
- h:=&handler{store:store,auth:auth,keys:keys,limit:ratelimit.New(60,time.Minute,10000),ingest:ratelimit.New(2400,time.Minute,3)}
+func New(store Store,auth Auth,keys *serviceauth.Keyring)http.Handler{return NewWithSocial(store,auth,keys,nil)}
+func NewWithSocial(store Store,auth Auth,keys *serviceauth.Keyring,social Social)http.Handler{
+ h:=&handler{store:store,social:social,auth:auth,keys:keys,limit:ratelimit.New(60,time.Minute,10000),ingest:ratelimit.New(2400,time.Minute,3)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"notifications","status":"ok"})})
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,map[string]string{"service":"notifications","status":"ok"})})
@@ -58,7 +62,15 @@ func(h *handler) event(w http.ResponseWriter,r *http.Request){
  if ok,_:=h.ingest.Allow(source,time.Now());!ok{fail(w,429,"rate_limited");return}
  var e notificationkit.Event;if !decode(w,r,&e){return}
  if !e.Valid(source){fail(w,400,"invalid_event");return}
- if err:=h.store.Ingest(r.Context(),source,e);err!=nil{errResponse(w,err);return}
+ var err error
+ if h.social!=nil{
+  ctx,cancel:=context.WithTimeout(r.Context(),3*time.Second);defer cancel()
+  rel,e2:=h.social.Check(ctx,e.Recipient,[]string{e.Actor});v,ok:=rel[e.Actor]
+  if e2!=nil||!ok{fail(w,503,"social_unavailable");return}
+  s,ok:=h.store.(filteredStore);if !ok{fail(w,503,"storage_unavailable");return}
+  err=s.IngestFiltered(ctx,source,e,v.Blocked)
+ }else{err=h.store.Ingest(r.Context(),source,e)}
+ if err!=nil{errResponse(w,err);return}
  w.WriteHeader(204)
 }
 func(h *handler) list(w http.ResponseWriter,r *http.Request,owner string){
@@ -67,12 +79,26 @@ func(h *handler) list(w http.ResponseWriter,r *http.Request,owner string){
  if raw:=q.Get("before");raw!=""{before,err=strconv.ParseInt(raw,10,64);if err!=nil||before<1{fail(w,400,"invalid_cursor");return}}
  if raw:=q.Get("limit");raw!=""{limit,err=strconv.Atoi(raw);if err!=nil||limit<1||limit>50{fail(w,400,"invalid_limit");return}}
  if raw:=q.Get("unread");raw!=""{if raw!="true"&&raw!="false"{fail(w,400,"invalid_filter");return};unread=raw=="true"}
- items,err:=h.store.List(r.Context(),owner,before,limit+1,unread);if err!=nil{errResponse(w,err);return}
+ var items []Item
+ if h.social!=nil{
+  peers,e:=h.social.BlockedPeers(r.Context(),owner);if e!=nil{fail(w,503,"social_unavailable");return}
+  s,ok:=h.store.(filteredStore);if !ok{fail(w,503,"storage_unavailable");return}
+  items,err=s.ListVisible(r.Context(),owner,before,limit+1,unread,peers)
+ }else{items,err=h.store.List(r.Context(),owner,before,limit+1,unread)}
+ if err!=nil{errResponse(w,err);return}
  cursor:="";if len(items)>limit{items=items[:limit];cursor=strconv.FormatInt(items[len(items)-1].Seq,10)}
  if items==nil{items=[]Item{}}
  httpkit.JSON(w,200,map[string]any{"items":items,"next_cursor":cursor})
 }
-func(h *handler) count(w http.ResponseWriter,r *http.Request,owner string){n,err:=h.store.Count(r.Context(),owner);if err!=nil{errResponse(w,err);return};httpkit.JSON(w,200,map[string]int64{"unread":n})}
+func(h *handler) count(w http.ResponseWriter,r *http.Request,owner string){
+ var n int64;var err error
+ if h.social!=nil{
+  peers,e:=h.social.BlockedPeers(r.Context(),owner);if e!=nil{fail(w,503,"social_unavailable");return}
+  s,ok:=h.store.(filteredStore);if !ok{fail(w,503,"storage_unavailable");return}
+  n,err=s.CountVisible(r.Context(),owner,peers)
+ }else{n,err=h.store.Count(r.Context(),owner)}
+ if err!=nil{errResponse(w,err);return};httpkit.JSON(w,200,map[string]int64{"unread":n})
+}
 func(h *handler) read(w http.ResponseWriter,r *http.Request,owner string){
  seq,err:=strconv.ParseInt(r.PathValue("seq"),10,64);if err!=nil||seq<1{fail(w,404,"not_found");return}
  if err=h.store.Read(r.Context(),owner,seq);err!=nil{errResponse(w,err);return};w.WriteHeader(204)

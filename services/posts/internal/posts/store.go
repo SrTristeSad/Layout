@@ -8,6 +8,7 @@ import (
  "time"
 
  "github.com/lib/pq"
+ "github.com/SrTristeSad/Layout/packages/notificationkit"
 )
 
 //go:embed migrations/001_posts.sql
@@ -18,6 +19,9 @@ var attachmentMigration string
 
 //go:embed migrations/003_feed_index.sql
 var feedMigration string
+
+//go:embed migrations/004_notification_outbox.sql
+var outboxMigration string
 
 var ErrMissing=errors.New("not found")
 var ErrChanged=errors.New("post changed")
@@ -50,13 +54,13 @@ type Store interface {
  DeleteComment(context.Context,string,string,string)error
  React(context.Context,string,string,string,int64)error
 }
-type Postgres struct{DB *sql.DB}
+type Postgres struct{DB *sql.DB;Notify bool}
 func(p Postgres) Ping(ctx context.Context)error{return p.DB.PingContext(ctx)}
 func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716451)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS posts_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- for i,sqlText:=range []string{migration,attachmentMigration,feedMigration}{
+ for i,sqlText:=range []string{migration,attachmentMigration,feedMigration,outboxMigration}{
   version:=i+1
   var exists bool
   if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM posts_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
@@ -101,7 +105,13 @@ func(p Postgres) AddComment(ctx context.Context,v Comment,revision int64)(Commen
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return Comment{},err};defer tx.Rollback()
  if err=lockRevision(ctx,tx,v.PostID,revision);err!=nil{return Comment{},err}
  out,err:=scanComment(tx.QueryRowContext(ctx,"INSERT INTO comments(id,post_id,author_id,body) VALUES($1,$2,$3,$4) RETURNING "+commentCols,v.ID,v.PostID,v.AuthorID,v.Body))
- if err!=nil{return Comment{},err};return out,tx.Commit()
+ if err!=nil{return Comment{},err}
+ if p.Notify{
+  var owner string
+  if err=tx.QueryRowContext(ctx,"SELECT author_id FROM posts WHERE id=$1",v.PostID).Scan(&owner);err!=nil{return Comment{},err}
+  if err=notificationkit.Enqueue(ctx,tx,"posts","comment",v.AuthorID,owner,v.PostID);err!=nil{return Comment{},err}
+ }
+ return out,tx.Commit()
 }
 func(p Postgres) Comments(ctx context.Context,id,after string,limit int)([]Comment,error){
  rows,err:=p.DB.QueryContext(ctx,"SELECT "+commentCols+" FROM comments WHERE post_id=$1 AND id>$2 ORDER BY id LIMIT $3",id,after,limit)
@@ -117,10 +127,21 @@ func(p Postgres) DeleteComment(ctx context.Context,post,id,actor string)error{
 func(p Postgres) React(ctx context.Context,post,actor,kind string,revision int64)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if kind==""{
+  // Lock existing post so removal cannot race with reaction insertion.
+  var ignored string
+  e:=tx.QueryRowContext(ctx,"SELECT id FROM posts WHERE id=$1 FOR UPDATE",post).Scan(&ignored);if e!=nil&&!errors.Is(e,sql.ErrNoRows){return e}
   _,err=tx.ExecContext(ctx,"DELETE FROM reactions WHERE post_id=$1 AND account_id=$2",post,actor)
  }else{
   if err=lockRevision(ctx,tx,post,revision);err!=nil{return err}
-  _,err=tx.ExecContext(ctx,"INSERT INTO reactions(post_id,account_id,kind) VALUES($1,$2,$3) ON CONFLICT(post_id,account_id) DO UPDATE SET kind=EXCLUDED.kind",post,actor,kind)
+  // The post lock serializes reaction mutations and determines whether
+  // this is a new reaction or merely a change of kind.
+  result,e:=tx.ExecContext(ctx,"INSERT INTO reactions(post_id,account_id,kind) VALUES($1,$2,$3) ON CONFLICT(post_id,account_id) DO NOTHING",post,actor,kind)
+  if e!=nil{return e};n,e:=result.RowsAffected();if e!=nil{return e}
+  if n==0{_,err=tx.ExecContext(ctx,"UPDATE reactions SET kind=$3 WHERE post_id=$1 AND account_id=$2",post,actor,kind)}else if p.Notify{
+   var owner string
+   if err=tx.QueryRowContext(ctx,"SELECT author_id FROM posts WHERE id=$1",post).Scan(&owner);err!=nil{return err}
+   err=notificationkit.Enqueue(ctx,tx,"posts","reaction",actor,owner,post)
+  }
  }
  if err!=nil{return err};return tx.Commit()
 }

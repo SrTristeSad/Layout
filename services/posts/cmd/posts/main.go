@@ -9,6 +9,7 @@ import (
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
+ "github.com/SrTristeSad/Layout/packages/notificationkit"
  "github.com/SrTristeSad/Layout/packages/socialclient"
  "github.com/SrTristeSad/Layout/packages/mediaclient"
  "github.com/SrTristeSad/Layout/packages/serviceauth"
@@ -20,11 +21,17 @@ func main(){
  social,err:=socialclient.New(httpkit.Env("SOCIAL_URL","http://127.0.0.1:8083"),os.Getenv("POSTS_SOCIAL_KEY"));if err!=nil{log.Fatal("invalid Posts Social configuration")}
  db,err:=sql.Open("postgres",dsn);if err!=nil{log.Fatal("invalid Posts database configuration")};defer db.Close()
  db.SetMaxOpenConns(12);db.SetMaxIdleConns(4);db.SetConnMaxLifetime(30*time.Minute)
- store:=posts.Postgres{DB:db}
+ var publisher *notificationkit.Client
+ if key:=os.Getenv("POSTS_NOTIFICATIONS_KEY");key!=""{
+  publisher,err=notificationkit.New(httpkit.Env("NOTIFICATIONS_URL","http://127.0.0.1:8088"),"posts",key)
+  if err!=nil{log.Fatal("invalid Notifications configuration")}
+ }
+ store:=posts.Postgres{DB:db,Notify:publisher!=nil}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel()
  if err!=nil{log.Fatal("posts migration failed")}
  var media mediaclient.Media
  if key:=os.Getenv("POSTS_MEDIA_KEY");key!=""{client,e:=mediaclient.New(httpkit.Env("MEDIA_URL","http://127.0.0.1:8085"),"posts",key);if e!=nil{log.Fatal("invalid Posts Media configuration")};media=client}
  keys,err:=serviceauth.Parse(os.Getenv("POSTS_SERVICE_KEYS"));if err!=nil{log.Fatal("invalid POSTS_SERVICE_KEYS")}
+ if publisher!=nil{worker,stop:=context.WithCancel(context.Background());done:=make(chan struct{});go func(){defer close(done);notificationkit.Outbox{DB:db}.Run(worker,publisher)}();defer func(){stop();<-done}()}
  if err=httpkit.Serve(httpkit.Env("POSTS_ADDR","127.0.0.1:8084"),posts.NewWithServices(store,auth,social,media,keys));err!=nil{log.Fatal(err)}
 }

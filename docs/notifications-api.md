@@ -1,9 +1,7 @@
 # Notification API v1
 
 Independent PostgreSQL database, authenticated recipient-only notification
-inbox, read state and preferences. Initial producer integration is Chat.
-The internal protocol also accepts scoped Posts and Social events, but
-those producers are not yet wired.
+inbox, read state and preferences. Chat, Posts and Social produce events through independent transactional outboxes.
 
 Prefix: /api/v1/notifications
 
@@ -36,9 +34,7 @@ Event keys are unique per producer; same event replay returns 204,
 conflicting payload returns 409. Public clients cannot publish events.
 Notification records are historical signals, not authorization for
 resources; the underlying service must authorize opening a resource.
-Events reflect authorization at producer time. Blocking after that check
-does not remove historical notifications or suppress already queued events.
-Block filtering at delivery/read time, aggregation, expiry/retention,
+The receiver checks bilateral blocks at ingestion and permanently suppresses blocked events. Inbox and unread count also exclude actors currently blocked in either direction. After unblocking, previously visible historical notifications may reappear; events suppressed on ingestion never reappear. Aggregation, expiry/retention,
 push/email notifications and multi-device realtime delivery are pending.
 No automatic notification retention yet; monitor database growth.
 
@@ -70,3 +66,28 @@ operator intervention; no dead-letter queue or bounded retention yet.
 If the key is absent, new messages do not produce outbox events; there is
 no backfill. The worker is HTTP based, not NATS. Do not expose this stack
 publicly.
+
+## Posts and Social integration
+
+Add independent posts and social keys to NOTIFICATIONS_SERVICE_KEYS. Set
+POSTS_NOTIFICATIONS_KEY and SOCIAL_NOTIFICATIONS_KEY in their respective
+processes; missing keys disable new outbox writes (no backfill).
+Add notifications to SOCIAL_SERVICE_KEYS and configure matching
+NOTIFICATIONS_SOCIAL_KEY in Notifications; this key is now required.
+Social exposes a private, Notifications-only bilateral blocked-peer lookup
+(maximum 5000 peers; failure or overflow fails closed for inbox/count).
+Ingestion checks blocks via the existing scoped access endpoint. On Social
+failure producers retry. Authorization is a snapshot across services, not
+a distributed transaction.
+
+Posts emits comment events to the post owner and reaction events only when
+a reaction is newly added; switching reaction type does not emit another.
+Self-actions emit nothing. Removing and re-adding a reaction creates a new
+event. Social emits follow, friend_request and friend_accept on actual
+state transitions, not no-op retries. Social resource_id is the actor ID.
+Post resource_id is the post ID. Deleted resources or reversed actions
+do not retract historical events. All writes use the same local transaction
+as the domain mutation. Posts/Social workers lease up to eight events for
+90 seconds and retry with the original event ID. Existing Chat worker remains
+unchanged. No distributed push stream or notification WebSocket yet; use
+the unread-count and inbox endpoints to refresh clients.
