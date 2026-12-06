@@ -32,7 +32,7 @@ Only the owner may edit/delete a post. Deleting a post cascades locally.
 Lists use limit (1–50, default 20), after (last scanned ID), next_cursor, ordered
 by opaque ID rather than time. Filtered comment pages may be empty even with a
 next_cursor; keep paging. Chronological feed, threaded replies, editing comments,
-shares, media and moderation integration are pending. Post visibility is
+shares and moderation integration are pending. Image attachments are documented in [attachments](attachments.md). Post visibility is
 independent of profile visibility. Privacy checks are a cross-service snapshot,
 not a distributed transaction. A concurrent block may race with an already
 authorized operation; new requests check current relationships. Post revision

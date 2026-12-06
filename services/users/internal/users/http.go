@@ -18,12 +18,14 @@ import (
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
+ "github.com/SrTristeSad/Layout/packages/mediaclient"
+ "github.com/SrTristeSad/Layout/packages/socialclient"
 )
 
 type Authenticator interface {
  Introspect(context.Context,string)(identityclient.Principal,error)
 }
-type handler struct{store Store; auth Authenticator; limit *ratelimit.Limiter}
+type handler struct{store Store; auth Authenticator; media mediaclient.Media; social Social; limit *ratelimit.Limiter}
 var usernamePattern=regexp.MustCompile("^[a-z0-9_]{3,30}$")
 var prefixPattern=regexp.MustCompile("^[a-z0-9_]{2,30}$")
 var reserved=map[string]bool{"admin":true,"administrator":true,"moderator":true,"support":true,"layout":true,"system":true,"api":true,"root":true,"me":true,"search":true,"profiles":true,"status":true}
@@ -46,8 +48,9 @@ func normalize(in profileInput,id string,creating bool)(Profile,bool){
  return p,ok
 }
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
-func New(store Store,auth Authenticator)http.Handler{
- h:=&handler{store:store,auth:auth,limit:ratelimit.New(60,time.Minute,10000)}
+func New(store Store,auth Authenticator)http.Handler{return NewWithMedia(store,auth,nil,nil)}
+func NewWithMedia(store Store,auth Authenticator,media mediaclient.Media,social Social)http.Handler{
+ h:=&handler{store:store,auth:auth,media:media,social:social,limit:ratelimit.New(60,time.Minute,10000)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"users","status":"ok"})})
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){
@@ -59,6 +62,8 @@ func New(store Store,auth Authenticator)http.Handler{
  mux.HandleFunc("PUT /internal/v1/profiles/me",h.protected(h.update))
  mux.HandleFunc("GET /internal/v1/profiles/by-username/{username}",h.protected(h.visible))
  mux.HandleFunc("GET /internal/v1/profiles/search",h.protected(h.search))
+ mux.HandleFunc("PUT /internal/v1/profiles/me/media",h.protected(h.setMedia))
+ mux.HandleFunc("GET /internal/v1/profiles/by-username/{username}/media/{kind}",h.protected(h.getMedia))
  return mux
 }
 type action func(http.ResponseWriter,*http.Request,identityclient.Principal)
@@ -109,9 +114,11 @@ func(h *handler) own(w http.ResponseWriter,r *http.Request,a identityclient.Prin
 func(h *handler) visible(w http.ResponseWriter,r *http.Request,a identityclient.Principal){
  username:=strings.ToLower(r.PathValue("username"))
  if !usernamePattern.MatchString(username){fail(w,404,"profile_not_found");return}
- p,err:=h.store.Visible(r.Context(),a.AccountID,username);output(w,p,err,200)
+ p,err:=h.store.Visible(r.Context(),a.AccountID,username)
+ if err==nil&&h.social!=nil&&!h.canSee(w,r,a.AccountID,p.AccountID){return}
+ output(w,p,err,200)
 }
-func(h *handler) search(w http.ResponseWriter,r *http.Request,_ identityclient.Principal){
+func(h *handler) search(w http.ResponseWriter,r *http.Request,a identityclient.Principal){
  q:=r.URL.Query()
  prefix:=strings.ToLower(strings.TrimSpace(q.Get("q")));after:=q.Get("after")
  limit:=20
@@ -121,6 +128,12 @@ func(h *handler) search(w http.ResponseWriter,r *http.Request,_ identityclient.P
  if err!=nil{fail(w,503,"storage_unavailable");return}
  next:=""
  if len(list)>limit{list=list[:limit];next=list[len(list)-1].Username}
+ if h.social!=nil{
+  targets:=[]string{};for _,p:=range list{if p.AccountID!=a.AccountID{targets=append(targets,p.AccountID)}}
+  relations,e:=h.social.Check(r.Context(),a.AccountID,targets);if e!=nil{fail(w,503,"social_unavailable");return}
+  for _,id:=range targets{if _,ok:=relations[id];!ok{fail(w,503,"social_unavailable");return}}
+  filtered:=[]Profile{};for _,p:=range list{if !relations[p.AccountID].Blocked{filtered=append(filtered,p)}};list=filtered
+ }
  if list==nil{list=[]Profile{}}
  httpkit.JSON(w,200,map[string]any{"items":list,"next_cursor":next})
 }

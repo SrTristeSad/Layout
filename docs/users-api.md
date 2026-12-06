@@ -53,4 +53,4 @@ IDENTITY_URL (default http://127.0.0.1:8081), and optionally USERS_ADDR (default
 Gateway USERS_URL defaults to http://127.0.0.1:8082. Do not reuse the Identity
 database credentials. Set up TLS before multi-host deployment. Profile
 privacy is profile-level only: field-level access, followers-only visibility,
-blocking, media, account deletion coordination and username history are pending.
+account deletion coordination and username history are pending. Profile avatar and cover images, plus optional Social block checks, are documented in [attachments](attachments.md).

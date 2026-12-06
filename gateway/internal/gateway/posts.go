@@ -24,13 +24,13 @@ func registerPosts(mux *http.ServeMux,origin string,transport http.RoundTripper)
   },ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){httpkit.JSON(w,502,map[string]string{"error":"posts_unavailable"})}}
  }
  limiter:=ratelimit.New(120,time.Minute,10000)
- for _,pattern:=range []string{"GET /status","POST /posts","GET /posts/me","GET /posts/{id}","PUT /posts/{id}","DELETE /posts/{id}","POST /posts/{id}/comments","GET /posts/{id}/comments","DELETE /posts/{id}/comments/{comment}","PUT /posts/{id}/reaction","DELETE /posts/{id}/reaction"}{
+ for _,pattern:=range []string{"GET /status","POST /posts","GET /posts/me","GET /posts/{id}","PUT /posts/{id}","DELETE /posts/{id}","POST /posts/{id}/comments","GET /posts/{id}/comments","DELETE /posts/{id}/comments/{comment}","PUT /posts/{id}/media","GET /posts/{id}/media/{media}","PUT /posts/{id}/reaction","DELETE /posts/{id}/reaction"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /api/v1/content"+path,func(w http.ResponseWriter,r *http.Request){
    if proxy==nil{httpkit.JSON(w,503,map[string]string{"error":"posts_unavailable"});return}
    if ok,retry:=limiter.Allow(clientKey(r.RemoteAddr),time.Now());!ok{w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10));httpkit.JSON(w,429,map[string]string{"error":"rate_limited"});return}
    operation:=strings.TrimPrefix(path,"/")
-   for _,key:=range []string{"id","comment"}{placeholder:="{"+key+"}";if strings.Contains(operation,placeholder){v:=r.PathValue(key);if !safeAccountID.MatchString(v){httpkit.JSON(w,404,map[string]string{"error":"not_found"});return};operation=strings.Replace(operation,placeholder,v,1)}}
+   for _,key:=range []string{"id","comment","media"}{placeholder:="{"+key+"}";if strings.Contains(operation,placeholder){v:=r.PathValue(key);if !safeAccountID.MatchString(v){httpkit.JSON(w,404,map[string]string{"error":"not_found"});return};operation=strings.Replace(operation,placeholder,v,1)}}
    r.SetPathValue("postsOperation",operation);proxy.ServeHTTP(w,r)
   })
  }

@@ -29,7 +29,7 @@ func registerUsers(mux *http.ServeMux,origin string,transport http.RoundTripper)
   },ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){httpkit.JSON(w,502,map[string]string{"error":"users_unavailable"})}}
  }
  limiter:=ratelimit.New(120,time.Minute,10000)
- for _,pattern:=range []string{"GET /status","POST /profiles","GET /profiles/me","PUT /profiles/me","GET /profiles/by-username/{username}","GET /profiles/search"}{
+ for _,pattern:=range []string{"GET /status","POST /profiles","GET /profiles/me","PUT /profiles/me","GET /profiles/by-username/{username}","GET /profiles/search","PUT /profiles/me/media","GET /profiles/by-username/{username}/media/{kind}"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /api/v1/users"+path,func(w http.ResponseWriter,r *http.Request){
    if proxy==nil{httpkit.JSON(w,503,map[string]string{"error":"users_unavailable"});return}
@@ -37,10 +37,11 @@ func registerUsers(mux *http.ServeMux,origin string,transport http.RoundTripper)
     w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10));httpkit.JSON(w,429,map[string]string{"error":"rate_limited"});return
    }
    operation:=strings.TrimPrefix(path,"/")
-   if path=="/profiles/by-username/{username}"{
+   if strings.Contains(path,"{username}"){
     v:=r.PathValue("username")
     if !safeUsername.MatchString(v){httpkit.JSON(w,404,map[string]string{"error":"profile_not_found"});return}
-    operation="profiles/by-username/"+v
+    operation=strings.Replace(operation,"{username}",v,1)
+    if strings.Contains(path,"{kind}"){kind:=r.PathValue("kind");if kind!="avatar"&&kind!="cover"{httpkit.JSON(w,404,map[string]string{"error":"profile_not_found"});return};operation=strings.Replace(operation,"{kind}",kind,1)}
    }
    r.SetPathValue("usersOperation",operation)
    proxy.ServeHTTP(w,r)

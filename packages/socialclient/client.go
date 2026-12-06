@@ -27,14 +27,15 @@ type Request struct {
  Viewer string `json:"viewer"`
  Targets []string `json:"targets"`
 }
-type Client struct{endpoint,key string; http *http.Client}
-func New(origin,key string)(*Client,error){
+type Client struct{endpoint,name,key string; http *http.Client}
+func New(origin,key string)(*Client,error){return NewForService(origin,"posts",key)}
+func NewForService(origin,name,key string)(*Client,error){
  u,err:=url.Parse(origin)
- if !serviceauth.ValidCredential("posts",key)||err!=nil||u==nil||u.Hostname()==""||u.User!=nil||u.Opaque!=""||u.RawQuery!=""||u.ForceQuery||u.Fragment!=""||u.RawPath!=""||(u.Path!=""&&u.Path!="/"){return nil,ErrUnavailable}
+ if (name!="posts"&&name!="users")||!serviceauth.ValidCredential(name,key)||err!=nil||u==nil||u.Hostname()==""||u.User!=nil||u.Opaque!=""||u.RawQuery!=""||u.ForceQuery||u.Fragment!=""||u.RawPath!=""||(u.Path!=""&&u.Path!="/"){return nil,ErrUnavailable}
  if u.Scheme=="http"{ip,err:=netip.ParseAddr(u.Hostname());if err!=nil||!ip.IsLoopback(){return nil,ErrUnavailable}}else if u.Scheme!="https"{return nil,ErrUnavailable}
  u.Path="/internal/v1/access/check"
  transport:=&http.Transport{DialContext:(&net.Dialer{Timeout:2*time.Second}).DialContext,TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12},TLSHandshakeTimeout:3*time.Second,ResponseHeaderTimeout:3*time.Second,IdleConnTimeout:60*time.Second,MaxIdleConns:32,MaxIdleConnsPerHost:16,MaxResponseHeaderBytes:16<<10}
- return &Client{endpoint:u.String(),key:key,http:&http.Client{Transport:transport,Timeout:4*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
+ return &Client{endpoint:u.String(),name:name,key:key,http:&http.Client{Transport:transport,Timeout:4*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
 }
 func(c *Client) Check(ctx context.Context,viewer string,targets []string)(map[string]Relation,error){
  if !idPattern.MatchString(viewer)||len(targets)>51{return nil,ErrUnavailable}
@@ -43,7 +44,7 @@ func(c *Client) Check(ctx context.Context,viewer string,targets []string)(map[st
  body,err:=json.Marshal(Request{Viewer:viewer,Targets:targets});if err!=nil{return nil,ErrUnavailable}
  req,err:=http.NewRequestWithContext(ctx,"POST",c.endpoint,bytes.NewReader(body));if err!=nil{return nil,ErrUnavailable}
  req.Header.Set("Content-Type","application/json")
- req.Header.Set(serviceauth.NameHeader,"posts");req.Header.Set(serviceauth.KeyHeader,c.key)
+ req.Header.Set(serviceauth.NameHeader,c.name);req.Header.Set(serviceauth.KeyHeader,c.key)
  resp,err:=c.http.Do(req);if err!=nil{return nil,ErrUnavailable};defer resp.Body.Close()
  if resp.StatusCode!=200{return nil,ErrUnavailable}
  raw,err:=io.ReadAll(io.LimitReader(resp.Body,16385));if err!=nil||len(raw)>16384{return nil,ErrUnavailable}

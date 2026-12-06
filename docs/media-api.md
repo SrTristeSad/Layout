@@ -3,7 +3,7 @@
 The Media Service stores sanitized static JPEG and PNG images locally. It owns
 file metadata in its own PostgreSQL database and uses Identity to authenticate
 every file operation. Files are private to the uploading account; no public
-URL or sharing mechanism is provided yet.
+URL is provided; authorized attachment access is available through Posts and Users.
 
 Prefix: /api/v1/media
 
@@ -61,6 +61,5 @@ Metadata is published after file write and sync. Deletion revokes metadata
 first, then attempts physical removal. Database and filesystem are not one
 atomic transaction: crashes, ambiguous commits or cleanup errors may leave
 orphan files. Offline reconciliation, aggregate quotas, integrity scrubbing,
-malware scanning, shared storage, streaming media processing, post/avatar
-attachment authorization and lifecycle integration remain pending. Do not
+malware scanning, shared storage, streaming media processing, full attachment lifecycle reconciliation remain pending. See [attachments](attachments.md) for resource-scoped access. Do not
 expose this development stack publicly.

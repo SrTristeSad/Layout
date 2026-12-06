@@ -7,11 +7,14 @@ import (
  "errors"
  "time"
 
- _ "github.com/lib/pq"
+ "github.com/lib/pq"
 )
 
 //go:embed migrations/001_posts.sql
 var migration string
+
+//go:embed migrations/002_attachments.sql
+var attachmentMigration string
 
 var ErrMissing=errors.New("not found")
 var ErrChanged=errors.New("post changed")
@@ -20,6 +23,7 @@ type Post struct {
  AuthorID string `json:"author_id"`
  Body string `json:"body"`
  Visibility string `json:"visibility"`
+ MediaIDs []string `json:"media_ids"`
  Revision int64 `json:"-"`
  CreatedAt time.Time `json:"created_at"`
  UpdatedAt time.Time `json:"updated_at"`
@@ -49,19 +53,22 @@ func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716451)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS posts_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- var exists bool
- if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM posts_schema_versions WHERE version=1)").Scan(&exists);err!=nil{return err}
- if !exists{
-  if _,err=tx.ExecContext(ctx,migration);err!=nil{return err}
-  if _,err=tx.ExecContext(ctx,"INSERT INTO posts_schema_versions(version) VALUES(1)");err!=nil{return err}
+ for i,sqlText:=range []string{migration,attachmentMigration}{
+  version:=i+1
+  var exists bool
+  if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM posts_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
+  if !exists{
+   if _,err=tx.ExecContext(ctx,sqlText);err!=nil{return err}
+   if _,err=tx.ExecContext(ctx,"INSERT INTO posts_schema_versions(version) VALUES($1)",version);err!=nil{return err}
+  }
  }
  return tx.Commit()
 }
 type scanner interface{Scan(...any)error}
-const postCols="id,author_id,body,visibility,revision,created_at,updated_at"
+const postCols="id,author_id,body,visibility,revision,created_at,updated_at,media_ids"
 const commentCols="id,post_id,author_id,body,created_at"
 func missing(err error)error{if errors.Is(err,sql.ErrNoRows){return ErrMissing};return err}
-func scanPost(s scanner)(v Post,err error){err=s.Scan(&v.ID,&v.AuthorID,&v.Body,&v.Visibility,&v.Revision,&v.CreatedAt,&v.UpdatedAt);return v,missing(err)}
+func scanPost(s scanner)(v Post,err error){err=s.Scan(&v.ID,&v.AuthorID,&v.Body,&v.Visibility,&v.Revision,&v.CreatedAt,&v.UpdatedAt,pq.Array(&v.MediaIDs));return v,missing(err)}
 func scanComment(s scanner)(v Comment,err error){err=s.Scan(&v.ID,&v.PostID,&v.AuthorID,&v.Body,&v.CreatedAt);return v,missing(err)}
 func(p Postgres) Create(ctx context.Context,v Post)(Post,error){
  return scanPost(p.DB.QueryRowContext(ctx,"INSERT INTO posts(id,author_id,body,visibility) VALUES($1,$2,$3,$4) RETURNING "+postCols,v.ID,v.AuthorID,v.Body,v.Visibility))
@@ -113,4 +120,9 @@ func(p Postgres) React(ctx context.Context,post,actor,kind string,revision int64
   _,err=tx.ExecContext(ctx,"INSERT INTO reactions(post_id,account_id,kind) VALUES($1,$2,$3) ON CONFLICT(post_id,account_id) DO UPDATE SET kind=EXCLUDED.kind",post,actor,kind)
  }
  if err!=nil{return err};return tx.Commit()
+}
+
+func(p Postgres) SetMedia(ctx context.Context,id,actor string,ids []string)(Post,error){
+ if ids==nil{ids=[]string{}}
+ return scanPost(p.DB.QueryRowContext(ctx,"UPDATE posts SET media_ids=$3,revision=revision+1,updated_at=clock_timestamp() WHERE id=$1 AND author_id=$2 RETURNING "+postCols,id,actor,pq.Array(ids)))
 }

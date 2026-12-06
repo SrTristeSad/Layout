@@ -20,10 +20,11 @@ import (
  "github.com/SrTristeSad/Layout/packages/identityclient"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
  "github.com/SrTristeSad/Layout/packages/socialclient"
+ "github.com/SrTristeSad/Layout/packages/mediaclient"
 )
 type Auth interface{Introspect(context.Context,string)(identityclient.Principal,error)}
 type Social interface{Check(context.Context,string,[]string)(map[string]socialclient.Relation,error)}
-type handler struct{store Store; auth Auth; social Social; limit *ratelimit.Limiter}
+type handler struct{store Store; auth Auth; social Social; media mediaclient.Media; limit *ratelimit.Limiter}
 var idPattern=regexp.MustCompile("^[0-9a-f]{32}$")
 func newID()(string,error){var b [16]byte;_,err:=rand.Read(b[:]);return hex.EncodeToString(b[:]),err}
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
@@ -39,12 +40,13 @@ func(h *handler) protected(next action)http.HandlerFunc{
   if err!=nil{fail(w,503,"identity_unavailable");return}
   if !idPattern.MatchString(a.AccountID)||!a.HasPermission("account.self"){fail(w,403,"forbidden");return}
   if ok,retry:=h.limit.Allow(a.AccountID,time.Now());!ok{w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10));fail(w,429,"rate_limited");return}
-  for _,key:=range []string{"id","comment"}{if v:=r.PathValue(key);v!=""&&!idPattern.MatchString(v){fail(w,404,"not_found");return}}
+  for _,key:=range []string{"id","comment","media"}{if v:=r.PathValue(key);v!=""&&!idPattern.MatchString(v){fail(w,404,"not_found");return}}
   next(w,r,a.AccountID)
  }
 }
-func New(store Store,auth Auth,social Social)http.Handler{
- h:=&handler{store:store,auth:auth,social:social,limit:ratelimit.New(60,time.Minute,10000)}
+func New(store Store,auth Auth,social Social)http.Handler{return NewWithMedia(store,auth,social,nil)}
+func NewWithMedia(store Store,auth Auth,social Social,media mediaclient.Media)http.Handler{
+ h:=&handler{store:store,auth:auth,social:social,media:media,limit:ratelimit.New(60,time.Minute,10000)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"posts","status":"ok"})})
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,map[string]string{"service":"posts","status":"ok"})})
@@ -53,6 +55,7 @@ func New(store Store,auth Auth,social Social)http.Handler{
   "PUT /posts/{id}":h.update,"DELETE /posts/{id}":h.delete,
   "POST /posts/{id}/comments":h.addComment,"GET /posts/{id}/comments":h.comments,
   "DELETE /posts/{id}/comments/{comment}":h.deleteComment,
+  "PUT /posts/{id}/media":h.setMedia,"GET /posts/{id}/media/{media}":h.getMedia,
   "PUT /posts/{id}/reaction":h.react,"DELETE /posts/{id}/reaction":h.unreact,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(fn))}
  return mux

@@ -10,6 +10,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Social: independent relationship graph, follow/unfollow, friendship requests, blocks, connection lists and counts; uses authenticated Identity account lookup.
 - Posts: text posts, flat comments, reactions, owner-only edits/deletion and visibility checks using Social; dedicated PostgreSQL database.
 - Media: private authenticated JPEG/PNG storage, image sanitization, owner quotas, local storage adapter and separate metadata database.
+- Resource-scoped image attachments for Posts and Users, with authenticated Media access and optional Users block filtering.
 - Independent native executables and direct local execution.
 
 ## Planned

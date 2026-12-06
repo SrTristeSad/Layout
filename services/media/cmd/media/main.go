@@ -9,6 +9,7 @@ import (
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
  "github.com/SrTristeSad/Layout/services/media/internal/media"
 )
 func main(){
@@ -20,5 +21,6 @@ func main(){
  store:=media.Postgres{DB:db}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel()
  if err!=nil{log.Fatal("media migration failed")}
- if err=httpkit.Serve(httpkit.Env("MEDIA_ADDR","127.0.0.1:8085"),media.New(store,storage,auth));err!=nil{log.Fatal(err)}
+ keys,err:=serviceauth.Parse(os.Getenv("MEDIA_SERVICE_KEYS"));if err!=nil{log.Fatal("invalid MEDIA_SERVICE_KEYS")}
+ if err=httpkit.Serve(httpkit.Env("MEDIA_ADDR","127.0.0.1:8085"),media.NewWithServices(store,storage,auth,keys));err!=nil{log.Fatal(err)}
 }

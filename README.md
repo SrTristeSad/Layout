@@ -77,3 +77,5 @@ The Social Service (port 8083) owns follows, friendships and blocks. Configure `
 The Post Service (port 8084) owns text posts, comments and reactions. Configure its own database and credentials for Identity and Social. See [Posts API](docs/posts-api.md) for native setup and privacy boundaries.
 
 The Media Service (port 8085) provides owner-only JPEG/PNG uploads and downloads with local storage and its own PostgreSQL database. Configure `MEDIA_DATABASE_URL`, `MEDIA_IDENTITY_KEY`, Identity's service keyring and `MEDIA_STORAGE_DIR` outside the repository. See [Media API](docs/media-api.md).
+
+Images can be attached to posts and profiles using separate service credentials. See [Media attachments](docs/attachments.md) for setup, access checks and file lifecycle limits.

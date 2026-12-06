@@ -15,6 +15,7 @@ import (
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
 )
 type Auth interface{Introspect(context.Context,string)(identityclient.Principal,error)}
 type handler struct{store Store; storage Storage; auth Auth; limit,uploads *ratelimit.Limiter; slots chan struct{}}
@@ -35,7 +36,8 @@ func(h *handler) protected(next action)http.HandlerFunc{
   next(w,r,a.AccountID)
  }
 }
-func New(store Store,storage Storage,auth Auth)http.Handler{
+func New(store Store,storage Storage,auth Auth)http.Handler{return NewWithServices(store,storage,auth,nil)}
+func NewWithServices(store Store,storage Storage,auth Auth,keys *serviceauth.Keyring)http.Handler{
  h:=&handler{store:store,storage:storage,auth:auth,limit:ratelimit.New(60,time.Minute,10000),uploads:ratelimit.New(5,time.Minute,10000),slots:make(chan struct{},2)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"media","status":"ok"})})
@@ -45,6 +47,7 @@ func New(store Store,storage Storage,auth Auth)http.Handler{
  mux.HandleFunc("GET /internal/v1/files/{id}",h.protected(h.metadata))
  mux.HandleFunc("GET /internal/v1/files/{id}/content",h.protected(h.content))
  mux.HandleFunc("DELETE /internal/v1/files/{id}",h.protected(h.delete))
+ h.registerObjects(mux,keys)
  return mux
 }
 func(h *handler) upload(w http.ResponseWriter,r *http.Request,owner string){
