@@ -16,6 +16,9 @@ var initialMigration string
 //go:embed migrations/002_account_actions.sql
 var actionMigration string
 
+//go:embed migrations/003_roles.sql
+var roleMigration string
+
 var ErrMissing = errors.New("not found")
 var ErrConflict = errors.New("conflict")
 
@@ -47,7 +50,7 @@ func (p Postgres) Migrate(ctx context.Context) error {
  defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716421)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS identity_schema_versions (version INTEGER PRIMARY KEY)");err!=nil{return err}
- for i, migration:=range []string{initialMigration,actionMigration}{
+ for i, migration:=range []string{initialMigration,actionMigration,roleMigration}{
   version:=i+1
   var exists bool
   if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM identity_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}

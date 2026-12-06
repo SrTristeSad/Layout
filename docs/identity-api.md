@@ -32,3 +32,21 @@ Verification tokens expire after 24 hours; reset tokens after 30 minutes. Tokens
 The gateway applies a combined 15 requests/minute per peer IP for these endpoints; issuance is limited to 3 requests/15 minutes per email and purpose. Request responses do not indicate whether an account exists. The email job queue is bounded and in-memory, with no delivery guarantee, retry or persistence across restarts; 202 means accepted or suppressed, not delivered. A full queue returns 503. Expired action tokens are purged alongside sessions.
 
 Set IDENTITY_SMTP_ADDR (host:port), IDENTITY_SMTP_FROM (bare email), IDENTITY_SMTP_MODE (starttls by default, or tls for implicit TLS), and optionally IDENTITY_SMTP_USER and IDENTITY_SMTP_PASSWORD together. TLS 1.2 or newer is mandatory; certificate validation remains enabled. Keep secrets outside Git. SMTP delivery and recovery policy require deployment validation.
+
+## Roles and permissions (RBAC)
+
+All accounts implicitly have the user role. Verified accounts can additionally receive admin and moderator. Admin includes identity.roles.manage, administration.access and moderation.access. Moderator includes moderation.access only; user includes account.self. These are authorization capabilities for future services, not implemented administration/moderation functionality.
+
+| Method | Path (prefix /api/v1/identity/) | Input |
+|---|---|---|
+| GET | permissions | Bearer token; returns account_id, roles, permissions |
+| POST | roles/grant | Bearer token and JSON account_id, role |
+| POST | roles/revoke | Bearer token and JSON account_id, role |
+
+Role assignment requires an active verified administrator session. Target must be verified to receive staff roles. Public registration never grants staff roles. Administrators cannot change their own roles; only admin and moderator are mutable through the API. A successful no-op returns 204 without a duplicate audit record. Actual changes and bootstrap are recorded in role_audit. Effective permissions are resolved from the database on every access; clients must not use cached permissions as authority. Custom role/permission management, audit queries and inter-service authorization are pending.
+
+Initialize the first administrator locally, after registering and verifying the account and obtaining its ID from the account response:
+
+    go run ./services/identity/cmd/bootstrap-admin ACCOUNT_ID
+
+Use the same IDENTITY_DATABASE_URL as the Identity service. Bootstrap may succeed only once per database and is not an HTTP endpoint. Confirm that the account belongs to the intended administrator before running it. This is an operator-only command, not an end-user installation flow.

@@ -4,11 +4,11 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 
 ## Implemented
 - Gateway: public HTTP routes and an explicit reverse proxy route to identity.
-- Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP.
+- Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP, and RBAC with a local first-admin bootstrap and role-change audit.
 - Independent native executables and direct local execution.
 
 ## Planned
-- Identity owns credentials, sessions and authentication; role-based authorization remains pending.
+- Identity owns credentials, sessions and authentication; owns role assignments and the permission catalog; current RBAC is implemented for Identity. Future services must independently enforce authorization using a trusted Identity connection.
 - Users owns profiles; social owns relationships; posts owns content; feed owns distribution.
 - Media, chat, notifications, administration, moderation, payments and communities follow independently.
 - External REST/OpenAPI; internal gRPC and NATS JetStream are proposed for subsequent stages.

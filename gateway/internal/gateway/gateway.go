@@ -32,7 +32,7 @@ func New(identityURL string) (http.Handler,error) {
    p.Out.URL.RawPath=""
    p.Out.Header.Del("X-User-ID")
    p.Out.Header.Del("X-User-Role")
-   if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" && p.In.PathValue("operation") != "logout-all" && p.In.PathValue("operation") != "email/verification/request" { p.Out.Header.Del("Authorization") }
+   if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" && p.In.PathValue("operation") != "logout-all" && p.In.PathValue("operation") != "email/verification/request" && p.In.PathValue("operation") != "permissions" && p.In.PathValue("operation") != "roles/grant" && p.In.PathValue("operation") != "roles/revoke" { p.Out.Header.Del("Authorization") }
    p.Out.Header.Del("Cookie")
    p.SetXForwarded()
   },
@@ -50,7 +50,7 @@ func New(identityURL string) (http.Handler,error) {
  mux.HandleFunc("GET /api/v1",func(w http.ResponseWriter,r *http.Request){
   httpkit.JSON(w,200,map[string]string{"name":"Layout","version":"v1"})
  })
- for _, route := range []struct{method, operation string}{{"GET","status"},{"POST","register"},{"POST","login"},{"GET","me"},{"POST","logout"},{"POST","logout-all"},{"POST","email/verification/request"},{"POST","email/verification/confirm"},{"POST","password/reset/request"},{"POST","password/reset/confirm"}} {
+ for _, route := range []struct{method, operation string}{{"GET","status"},{"POST","register"},{"POST","login"},{"GET","me"},{"POST","logout"},{"POST","logout-all"},{"POST","email/verification/request"},{"POST","email/verification/confirm"},{"POST","password/reset/request"},{"POST","password/reset/confirm"},{"GET","permissions"},{"POST","roles/grant"},{"POST","roles/revoke"}} {
   operation:=route.operation
   mux.HandleFunc(route.method+" /api/v1/identity/"+operation,func(w http.ResponseWriter,r *http.Request){
    var limiter *ratelimit.Limiter

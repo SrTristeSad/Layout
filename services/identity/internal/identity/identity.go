@@ -52,6 +52,7 @@ func New(store Store, recovery ...*Recovery) http.Handler {
    mux.HandleFunc("POST /internal/v1/"+path,func(w http.ResponseWriter,r *http.Request){fail(w,503,"mail_unavailable")})
   }
  }
+ if roles,ok:=store.(RoleStore);ok{registerRoleRoutes(mux,roles)}
  return mux
 }
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
