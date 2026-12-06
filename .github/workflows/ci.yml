@@ -40,6 +40,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_chat_test OWNER layout_chat_test;"
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE layout_notifications_test LOGIN PASSWORD 'layout_notifications_ci_only';"
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_notifications_test OWNER layout_notifications_test;"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE layout_community_test LOGIN PASSWORD 'layout_community_ci_only';"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_community_test OWNER layout_community_test;"
       - name: PostgreSQL integration tests
         env:
           IDENTITY_TEST_DATABASE_URL: postgres://layout_test:layout_ci_only@127.0.0.1:5432/layout_test?sslmode=disable
@@ -49,4 +51,5 @@ jobs:
           MEDIA_TEST_DATABASE_URL: postgres://layout_media_test:layout_media_ci_only@127.0.0.1:5432/layout_media_test?sslmode=disable
           CHAT_TEST_DATABASE_URL: postgres://layout_chat_test:layout_chat_ci_only@127.0.0.1:5432/layout_chat_test?sslmode=disable
           NOTIFICATIONS_TEST_DATABASE_URL: postgres://layout_notifications_test:layout_notifications_ci_only@127.0.0.1:5432/layout_notifications_test?sslmode=disable
-        run: go test -race -count=1 -v ./services/identity/internal/identity ./services/users/internal/users ./services/social/internal/social ./services/posts/internal/posts ./services/media/internal/media ./services/chat/internal/chat ./services/notifications/internal/notifications
+          COMMUNITY_TEST_DATABASE_URL: postgres://layout_community_test:layout_community_ci_only@127.0.0.1:5432/layout_community_test?sslmode=disable
+        run: go test -race -count=1 -v ./services/identity/internal/identity ./services/users/internal/users ./services/social/internal/social ./services/posts/internal/posts ./services/media/internal/media ./services/chat/internal/chat ./services/notifications/internal/notifications ./services/community/internal/community

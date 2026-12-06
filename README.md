@@ -91,3 +91,5 @@ Chat streams include conversation-scoped presence and typing state, with local w
 The Notification Service (8088) owns the recipient inbox, read state and preferences; Chat publishes durable outbox events. See [Notification API](docs/notifications-api.md) for native setup and integration boundaries.
 
 Posts and Social now also publish durable notification events. Notifications requires `NOTIFICATIONS_SOCIAL_KEY` for bilateral block filtering; see [Notification API](docs/notifications-api.md#posts-and-social-integration).
+
+The Community Service (8089) provides groups and pages, membership approval and community roles. See [Community API](docs/community-api.md) for native setup and current boundaries.
