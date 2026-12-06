@@ -31,7 +31,7 @@ func registerNotifications(mux *http.ServeMux,origin string,transport http.Round
    if ok,retry:=limiter.Allow(clientKey(r.RemoteAddr),time.Now());!ok{w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10));httpkit.JSON(w,429,map[string]string{"error":"rate_limited"});return}
    operation:=strings.TrimPrefix(path,"/")
    if strings.Contains(operation,"{seq}"){v:=r.PathValue("seq");n,err:=strconv.ParseInt(v,10,64);if err!=nil||n<1{httpkit.JSON(w,404,map[string]string{"error":"not_found"});return};operation=strings.Replace(operation,"{seq}",strconv.FormatInt(n,10),1)}
-   if strings.Contains(operation,"{kind}"){v:=r.PathValue("kind");switch v{case "message","comment","reaction","follow","friend_request","friend_accept":default:httpkit.JSON(w,404,map[string]string{"error":"unknown_kind"});return};operation=strings.Replace(operation,"{kind}",v,1)}
+   if strings.Contains(operation,"{kind}"){v:=r.PathValue("kind");switch v{case "message","comment","reaction","follow","friend_request","friend_accept","moderation_warning","moderation_report_resolved","moderation_appeal_accepted","moderation_appeal_rejected":default:httpkit.JSON(w,404,map[string]string{"error":"unknown_kind"});return};operation=strings.Replace(operation,"{kind}",v,1)}
    r.SetPathValue("notificationsOperation",operation);proxy.ServeHTTP(w,r)
   })
  }

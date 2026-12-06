@@ -38,7 +38,7 @@ func(h *handler) protected(fn action)http.HandlerFunc{return func(w http.Respons
 }}
 func New(store Store,auth Auth,keys *serviceauth.Keyring)http.Handler{return NewWithSocial(store,auth,keys,nil)}
 func NewWithSocial(store Store,auth Auth,keys *serviceauth.Keyring,social Social)http.Handler{
- h:=&handler{store:store,social:social,auth:auth,keys:keys,limit:ratelimit.New(60,time.Minute,10000),ingest:ratelimit.New(2400,time.Minute,3)}
+ h:=&handler{store:store,social:social,auth:auth,keys:keys,limit:ratelimit.New(60,time.Minute,10000),ingest:ratelimit.New(2400,time.Minute,4)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"notifications","status":"ok"})})
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,map[string]string{"service":"notifications","status":"ok"})})
@@ -58,12 +58,12 @@ func decode(w http.ResponseWriter,r *http.Request,out any)bool{
 }
 func(h *handler) event(w http.ResponseWriter,r *http.Request){
  source,ok:=h.keys.Authenticate(r)
- if !ok||(source!="chat"&&source!="posts"&&source!="social"){fail(w,403,"service_forbidden");return}
+ if !ok||(source!="chat"&&source!="posts"&&source!="social"&&source!="moderation"){fail(w,403,"service_forbidden");return}
  if ok,_:=h.ingest.Allow(source,time.Now());!ok{fail(w,429,"rate_limited");return}
  var e notificationkit.Event;if !decode(w,r,&e){return}
  if !e.Valid(source){fail(w,400,"invalid_event");return}
  var err error
- if h.social!=nil{
+ if h.social!=nil&&source!="moderation"{
   ctx,cancel:=context.WithTimeout(r.Context(),3*time.Second);defer cancel()
   rel,e2:=h.social.Check(ctx,e.Recipient,[]string{e.Actor});v,ok:=rel[e.Actor]
   if e2!=nil||!ok{fail(w,503,"social_unavailable");return}

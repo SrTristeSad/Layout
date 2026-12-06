@@ -12,13 +12,16 @@ import (
 )
 //go:embed migrations/001_notifications.sql
 var migration string
+
+//go:embed migrations/002_moderation.sql
+var moderationMigration string
 var ErrMissing=errors.New("notification not found")
 var ErrConflict=errors.New("event conflict")
-var kinds=[]string{"message","comment","reaction","follow","friend_request","friend_accept"}
+var kinds=[]string{"message","comment","reaction","follow","friend_request","friend_accept","moderation_warning","moderation_report_resolved","moderation_appeal_accepted","moderation_appeal_rejected"}
 type Item struct{
  Seq int64 `json:"seq"`
  Kind string `json:"kind"`
- Actor string `json:"actor_id"`
+ Actor string `json:"actor_id,omitempty"`
  Resource string `json:"resource_id"`
  Created time.Time `json:"created_at"`
  Read bool `json:"read"`
@@ -39,9 +42,11 @@ func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716481)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS notification_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- var exists bool
- if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM notification_schema_versions WHERE version=1)").Scan(&exists);err!=nil{return err}
- if !exists{if _,err=tx.ExecContext(ctx,migration);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO notification_schema_versions VALUES(1)");err!=nil{return err}}
+ for i,sqlText:=range []string{migration,moderationMigration}{
+  version:=i+1;var exists bool
+  if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM notification_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
+  if !exists{if _,err=tx.ExecContext(ctx,sqlText);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO notification_schema_versions VALUES($1)",version);err!=nil{return err}}
+ }
  return tx.Commit()
 }
 func(p Postgres) Ingest(ctx context.Context,source string,e notificationkit.Event)error{return p.IngestFiltered(ctx,source,e,false)}
@@ -63,7 +68,7 @@ func(p Postgres) List(ctx context.Context,owner string,before int64,limit int,un
 func(p Postgres) ListVisible(ctx context.Context,owner string,before int64,limit int,unread bool,blocked []string)([]Item,error){
  if blocked==nil{blocked=[]string{}}
  if limit<1||limit>51||before<0{return nil,ErrConflict}
- rows,err:=p.DB.QueryContext(ctx,"SELECT seq,kind,actor_id,resource_id,created_at,read_at IS NOT NULL FROM notifications WHERE recipient_id=$1 AND NOT suppressed AND ($2::bigint=0 OR seq<$2) AND (NOT $3::boolean OR read_at IS NULL) AND NOT (actor_id=ANY($5)) ORDER BY seq DESC LIMIT $4",owner,before,unread,limit,pq.Array(blocked))
+ rows,err:=p.DB.QueryContext(ctx,"SELECT seq,kind,CASE WHEN source='moderation' THEN '' ELSE actor_id END,resource_id,created_at,read_at IS NOT NULL FROM notifications WHERE recipient_id=$1 AND NOT suppressed AND ($2::bigint=0 OR seq<$2) AND (NOT $3::boolean OR read_at IS NULL) AND (source='moderation' OR NOT (actor_id=ANY($5))) ORDER BY seq DESC LIMIT $4",owner,before,unread,limit,pq.Array(blocked))
  if err!=nil{return nil,err};defer rows.Close()
  out:=[]Item{};for rows.Next(){var v Item;if err=rows.Scan(&v.Seq,&v.Kind,&v.Actor,&v.Resource,&v.Created,&v.Read);err!=nil{return nil,err};out=append(out,v)}
  return out,rows.Err()
@@ -71,7 +76,7 @@ func(p Postgres) ListVisible(ctx context.Context,owner string,before int64,limit
 func(p Postgres) Count(ctx context.Context,owner string)(int64,error){return p.CountVisible(ctx,owner,nil)}
 func(p Postgres) CountVisible(ctx context.Context,owner string,blocked []string)(n int64,err error){
  if blocked==nil{blocked=[]string{}}
- err=p.DB.QueryRowContext(ctx,"SELECT count(*) FROM notifications WHERE recipient_id=$1 AND NOT suppressed AND read_at IS NULL AND NOT (actor_id=ANY($2))",owner,pq.Array(blocked)).Scan(&n);return
+ err=p.DB.QueryRowContext(ctx,"SELECT count(*) FROM notifications WHERE recipient_id=$1 AND NOT suppressed AND read_at IS NULL AND (source='moderation' OR NOT (actor_id=ANY($2)))",owner,pq.Array(blocked)).Scan(&n);return
 }
 func(p Postgres) Read(ctx context.Context,owner string,seq int64)error{
  result,err:=p.DB.ExecContext(ctx,"UPDATE notifications SET read_at=COALESCE(read_at,clock_timestamp()) WHERE recipient_id=$1 AND seq=$2 AND NOT suppressed",owner,seq)

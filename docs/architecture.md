@@ -33,3 +33,5 @@ Feed: independent stateless fan-out-on-read timeline, with chronological cursor 
 Administration: independent HTTP process for account administration; account state and transactional status audit remain authoritative in Identity. Administration owns global configuration and settings audit in layout_admin; Gateway enforces a short-lived configuration snapshot. Account status and account statistics remain in Identity.
 
 Moderation: separate case database, account/post reports, authenticated staff review, warning decisions, independent appeal reviewer and transactional case audit. Global post holds are delivered with durable versioned commands; versioned account holds use the Identity database, independent manual flags, and expiration checked on authentication. Restricted 15-minute appeal sessions are stored separately in Identity and accepted only by Moderation's own-warning and appeal routes.
+
+Moderation evidence: bounded post-text snapshots captured using reporter access, case-scoped audited reads, expiry and batch purge. Decision events use a transactional outbox and system actor rather than disclosing staff identity.

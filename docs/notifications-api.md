@@ -91,3 +91,16 @@ as the domain mutation. Posts/Social workers lease up to eight events for
 90 seconds and retry with the original event ID. Existing Chat worker remains
 unchanged. No distributed push stream or notification WebSocket yet; use
 the unread-count and inbox endpoints to refresh clients.
+
+## Moderation decision events
+
+The dedicated moderation service key may publish moderation_warning,
+moderation_report_resolved, moderation_appeal_accepted and
+moderation_appeal_rejected. These are system events: actor_id is omitted
+from the public inbox item; resource_id is the case ID. The internal wire
+actor is the fixed all-zero system identifier, not an account. Social block
+filtering does not suppress moderation system events; ordinary inbox access
+still requires a normal session and successful blocked-peer lookup.
+Recipient preferences apply to these four kinds. Case data stays in
+Moderation, never in notification bodies. See [Evidence and decision
+notifications](moderation-api.md#evidence-and-decision-notifications).

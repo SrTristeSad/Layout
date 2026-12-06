@@ -109,3 +109,5 @@ Moderation supports global post holds and reversal with durable delivery. Config
 Moderation now supports temporary and indefinite account holds with independent manual suspension and SQL-based expiry in Identity. See [Account penalties](docs/moderation-api.md#account-penalties), including the current appeal limitations.
 
 Restricted appeal authentication allows suspended users to contest their own warnings without normal network access. See [restricted appeal sessions](docs/moderation-api.md#restricted-appeal-sessions).
+
+Moderation now captures authorized post-text evidence with 90-day retention and produces anonymous system decision notifications via a durable outbox. See [evidence and decision notifications](docs/moderation-api.md#evidence-and-decision-notifications).

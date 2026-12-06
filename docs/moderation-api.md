@@ -204,6 +204,47 @@ A successful appeal releases that case hold, not other holds. This is not
 a general appeal for manually suspended accounts without a moderation case.
 Users without credentials or MFA recovery require an external support
 channel; password recovery for suspended accounts remains unavailable.
-No evidence capture or decision notifications yet. Deploy only after testing
+Text evidence and decision notifications are described below. Deploy only after testing
 the complete review and appeal process. Restart Identity to migrate the
 restricted session table, and restart Gateway and Moderation.
+
+## Evidence and decision notifications
+
+New post reports capture the current text and last-updated timestamp from
+the normal Posts endpoint using the reporter's bearer session. This is an
+authoritative snapshot of what the reporter was permitted to read at lookup
+time, not proof of an infraction. The case and snapshot commit together.
+No screenshots, attachments, private messages, credentials, arbitrary
+uploads or profile snapshots are copied. Older cases and account reports
+have no snapshot. Changes to Posts between lookup and case creation are
+not locked across services.
+
+GET /api/v1/moderation/cases/{id}/evidence requires live moderation.access
+and case-scoped authority: the assigned reviewer, an independent eligible
+reviewer while an appeal is pending, or the recorded appeal reviewer.
+Neither reporter nor subject may read the staff-only snapshot. Open
+unassigned cases have no staff evidence access until claimed. A successful
+read writes an audit entry without the body before returning the evidence.
+The response contains body, post_updated_at, captured_at and expires_at.
+Each snapshot expires after 90 days, including during pending appeals.
+The API denies expired reads immediately; a worker removes up to 500
+expired rows per minute. This does not purge audit, report text, notes,
+backups or PostgreSQL storage remnants. No legal hold, encryption at
+application level or configurable retention yet. Review the policy,
+privacy notices, backup retention and applicable law before production.
+
+Add moderation to NOTIFICATIONS_SERVICE_KEYS and set matching
+MODERATION_NOTIFICATIONS_KEY (a distinct random 32-byte hex key) in
+Moderation. NOTIFICATIONS_URL defaults to http://127.0.0.1:8088.
+Restart Notifications first, then Moderation and Gateway. Decisions write
+outbox events in the same local transaction: warning to the subject,
+resolved report to the reporter, and accepted/rejected appeal to the
+subject. Notification resource_id is the case ID; no reviewer/reporter
+identity or internal note is included. A resolved report does not disclose
+whether punishment occurred. Notification delivery is asynchronous and
+does not certify enforcement. Preferences apply; the system event is not
+a social interaction and does not depend on a moderator's block relation.
+If the key is absent, new events are not queued and there is no backfill.
+Suspended users still use the restricted warning/appeal history, not the
+ordinary notification inbox. No enforcement-completion notifications,
+email or push delivery in this stage.

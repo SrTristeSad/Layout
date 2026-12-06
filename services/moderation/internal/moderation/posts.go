@@ -23,18 +23,20 @@ func NewPostClient(origin string)(*PostClient,error){
  return &PostClient{origin:u.String(),http:&http.Client{Transport:tr,Timeout:4*time.Second,CheckRedirect:func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}}},nil
 }
 // Forward the reporter's session to the normal Posts read endpoint. Never
-// bypass post visibility, and never persist the body in Moderation.
-func(c *PostClient) Author(ctx context.Context,id,authorization string)(string,error){
- if !idPattern.MatchString(id){return "",ErrTargetMissing}
- r,err:=http.NewRequestWithContext(ctx,"GET",c.origin+"/internal/v1/posts/"+id,nil);if err!=nil{return "",err}
+// bypass post visibility. The evidence snapshot is bounded to text.
+func(c *PostClient) Author(ctx context.Context,id,authorization string)(string,error){v,err:=c.fetchPost(ctx,id,authorization);return v.Author,err}
+func(c *PostClient) Snapshot(ctx context.Context,id,authorization string)(Snapshot,error){v,err:=c.fetchPost(ctx,id,authorization);if err==nil&&!v.Valid(){return Snapshot{},ErrState};return v,err}
+func(c *PostClient) fetchPost(ctx context.Context,id,authorization string)(Snapshot,error){
+ if !idPattern.MatchString(id){return Snapshot{},ErrTargetMissing}
+ r,err:=http.NewRequestWithContext(ctx,"GET",c.origin+"/internal/v1/posts/"+id,nil);if err!=nil{return Snapshot{},err}
  r.Header.Set("Authorization",authorization)
- resp,err:=c.http.Do(r);if err!=nil{return "",err};defer resp.Body.Close()
- if resp.StatusCode==404||resp.StatusCode==403{return "",ErrTargetMissing}
- if resp.StatusCode!=200{return "",ErrState}
- raw,err:=io.ReadAll(io.LimitReader(resp.Body,65537));if err!=nil||len(raw)>65536{return "",ErrState}
- var v struct{ID string `json:"id"`;Author string `json:"author_id"`}
- if json.Unmarshal(raw,&v)!=nil||v.ID!=id||!idPattern.MatchString(v.Author){return "",ErrState}
- return v.Author,nil
+ resp,err:=c.http.Do(r);if err!=nil{return Snapshot{},err};defer resp.Body.Close()
+ if resp.StatusCode==404||resp.StatusCode==403{return Snapshot{},ErrTargetMissing}
+ if resp.StatusCode!=200{return Snapshot{},ErrState}
+ raw,err:=io.ReadAll(io.LimitReader(resp.Body,65537));if err!=nil||len(raw)>65536{return Snapshot{},ErrState}
+ var v Snapshot
+ if json.Unmarshal(raw,&v)!=nil||v.ID!=id||!idPattern.MatchString(v.Author){return Snapshot{},ErrState}
+ return v,nil
 }
 
 type EnforcementClient struct{posts *PostClient;key string;identity *PostClient;identityKey string}

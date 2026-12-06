@@ -56,7 +56,7 @@ func New(store Store,identity Identity,posts Posts)http.Handler{
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(false,fn))}
  for pattern,fn:=range map[string]action{
   "GET /cases/{id}/enforcement":h.enforcement,"PUT /cases/{id}/enforcement":h.setEnforcement,"POST /cases/{id}/requeue":h.requeue,
-  "GET /cases":h.queue,"GET /cases/{id}":h.detail,"PUT /cases/{id}/action":h.change,"GET /cases/{id}/audit":h.auditList,
+  "GET /cases/{id}/evidence":h.evidence,"GET /cases":h.queue,"GET /cases/{id}":h.detail,"PUT /cases/{id}/action":h.change,"GET /cases/{id}/audit":h.auditList,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(true,fn))}
  mux.HandleFunc("GET /internal/v1/appeals/warnings",h.restricted(h.warnings))
  mux.HandleFunc("POST /internal/v1/appeals/warnings/{id}",h.restricted(h.appeal))
@@ -98,16 +98,20 @@ func(h *handler) create(w http.ResponseWriter,r *http.Request,p identityclient.P
  if !idPattern.MatchString(in.Target)||!validCategory(in.Category)||!validText(in.Description,false)||(in.TargetType!="account"&&in.TargetType!="post"){fail(w,400,"invalid_report");return}
  if ok,_:=h.reports.Allow(p.AccountID,time.Now());!ok{fail(w,429,"report_limit");return}
  subject:=in.Target
+ var snapshot *Snapshot
  if in.TargetType=="account"{
   exists,err:=h.identity.AccountExists(r.Context(),in.Target);if err!=nil{fail(w,503,"identity_unavailable");return};if !exists{fail(w,404,"target_not_found");return}
  }else{
   if h.posts==nil{fail(w,503,"posts_unavailable");return}
-  owner,err:=h.posts.Author(r.Context(),in.Target,r.Header.Get("Authorization"))
+  var owner string;var err error
+  if client,ok:=h.posts.(snapshotClient);ok{v,e:=client.Snapshot(r.Context(),in.Target,r.Header.Get("Authorization"));err=e;owner=v.Author;if e==nil{snapshot=&v}}else{owner,err=h.posts.Author(r.Context(),in.Target,r.Header.Get("Authorization"))}
   if errors.Is(err,ErrTargetMissing){fail(w,404,"target_not_found");return};if err!=nil||!idPattern.MatchString(owner){fail(w,503,"posts_unavailable");return};subject=owner
  }
  if subject==p.AccountID{fail(w,400,"self_report");return}
  var raw [16]byte;if _,err:=rand.Read(raw[:]);err!=nil{fail(w,500,"internal_error");return}
- v,err:=h.store.Create(r.Context(),Case{ID:hex.EncodeToString(raw[:]),Reporter:p.AccountID,TargetType:in.TargetType,Target:in.Target,Subject:subject,Category:in.Category,Description:in.Description})
+ draft:=Case{ID:hex.EncodeToString(raw[:]),Reporter:p.AccountID,TargetType:in.TargetType,Target:in.Target,Subject:subject,Category:in.Category,Description:in.Description}
+ var v Case;var err error
+ if snapshot!=nil{s,ok:=h.store.(evidenceStore);if !ok{fail(w,503,"storage_unavailable");return};v,err=s.CreateWithEvidence(r.Context(),draft,snapshot)}else{v,err=h.store.Create(r.Context(),draft)}
  if err!=nil{storeError(w,err);return};httpkit.JSON(w,201,report(v))
 }
 func page(w http.ResponseWriter,r *http.Request,cursor string)(url.Values,int,bool){
