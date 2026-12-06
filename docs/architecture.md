@@ -4,7 +4,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 
 ## Implemented
 - Gateway: public HTTP routes and an explicit reverse proxy route to identity.
-- Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP, and RBAC with a local first-admin bootstrap and role-change audit.
+- Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP, and RBAC with a local first-admin bootstrap and role-change audit, plus optional TOTP MFA with encrypted secrets and single-use recovery codes.
 - Independent native executables and direct local execution.
 
 ## Planned

@@ -38,7 +38,7 @@ func (p Postgres) ConsumeAction(ctx context.Context,purpose string,hash []byte,c
  if purpose=="verify"{
   _,err=tx.ExecContext(ctx,"UPDATE accounts SET email_verified_at=COALESCE(email_verified_at,clock_timestamp()) WHERE id=$1",id)
  }else{
-  _,err=tx.ExecContext(ctx,"UPDATE accounts SET password_salt=$1,password_hash=$2,password_iterations=$3,credential_version=credential_version+1 WHERE id=$4",c.Salt,c.Hash,c.Iterations,id)
+  _,err=tx.ExecContext(ctx,"UPDATE accounts SET password_salt=$1,password_hash=$2,password_iterations=$3,credential_version=credential_version+1,mfa_pending=NULL,mfa_pending_until=NULL,mfa_pending_version=NULL WHERE id=$4",c.Salt,c.Hash,c.Iterations,id)
   if err==nil{_,err=tx.ExecContext(ctx,"DELETE FROM sessions WHERE account_id=$1",id)}
  }
  if err!=nil{return err}

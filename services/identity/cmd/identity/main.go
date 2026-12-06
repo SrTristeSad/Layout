@@ -43,5 +43,9 @@ func main(){
   go func(){defer close(workerDone);recovery.Run(cleanupCtx)}()
   defer func(){stopCleanup();<-workerDone}()
  }
- if err=httpkit.Serve(httpkit.Env("IDENTITY_ADDR","127.0.0.1:8081"),identity.New(store,recovery));err!=nil{log.Print(err);stopCleanup();<-done;os.Exit(1)}
+ var mfa *identity.MFA
+ if key:=os.Getenv("IDENTITY_MFA_KEY");key!=""{
+  mfa,err=identity.NewMFA(key);if err!=nil{log.Fatal("invalid IDENTITY_MFA_KEY")}
+ }
+ if err=httpkit.Serve(httpkit.Env("IDENTITY_ADDR","127.0.0.1:8081"),identity.NewWithMFA(store,recovery,mfa));err!=nil{log.Print(err);stopCleanup();<-done;os.Exit(1)}
 }

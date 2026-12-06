@@ -28,12 +28,18 @@ type handler struct {
  store Store
  slots chan struct{}
  loginLimit *ratelimit.Limiter
+ mfa *MFA
 }
 
-type credentials struct { Email string `json:"email"`; Password string `json:"password"` }
+type credentials struct { Email string `json:"email"`; Password string `json:"password"`; Code string `json:"code,omitempty"` }
 
 func New(store Store, recovery ...*Recovery) http.Handler {
- h:=&handler{store:store,slots:make(chan struct{},4),loginLimit:ratelimit.New(10,5*time.Minute,10000)}
+ var r *Recovery
+ if len(recovery)>0{r=recovery[0]}
+ return NewWithMFA(store,r,nil)
+}
+func NewWithMFA(store Store,recovery *Recovery,mfa *MFA)http.Handler{
+ h:=&handler{store:store,slots:make(chan struct{},4),loginLimit:ratelimit.New(10,5*time.Minute,10000),mfa:mfa}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){
   httpkit.JSON(w,200,map[string]string{"service":"identity","status":"ok"})
@@ -47,12 +53,13 @@ func New(store Store, recovery ...*Recovery) http.Handler {
  mux.HandleFunc("GET /internal/v1/me",h.me)
  mux.HandleFunc("POST /internal/v1/logout",h.logout)
  mux.HandleFunc("POST /internal/v1/logout-all",h.logoutAll)
- if len(recovery)>0 && recovery[0]!=nil{recovery[0].routes(mux,h)}else{
+ if recovery!=nil{recovery.routes(mux,h)}else{
   for _,path:=range []string{"email/verification/request","email/verification/confirm","password/reset/request","password/reset/confirm"}{
    mux.HandleFunc("POST /internal/v1/"+path,func(w http.ResponseWriter,r *http.Request){fail(w,503,"mail_unavailable")})
   }
  }
  if roles,ok:=store.(RoleStore);ok{registerRoleRoutes(mux,roles)}
+ h.mfaRoutes(mux)
  return mux
 }
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
@@ -107,7 +114,11 @@ func (h *handler) login(w http.ResponseWriter,r *http.Request){
  token:=base64.RawURLEncoding.EncodeToString(raw)
  digest:=sha256.Sum256([]byte(token))
  expires:=time.Now().UTC().Add(sessionTTL)
- if err=h.store.CreateSession(r.Context(),digest[:],stored.ID,stored.Version,expires);errors.Is(err,ErrMissing){fail(w,401,"invalid_credentials");return}else if err!=nil{fail(w,503,"storage_unavailable");return}
+ if store,ok:=h.store.(MFAStore);ok{
+  err=store.CreateMFASession(r.Context(),digest[:],stored.ID,stored.Version,expires,h.mfa,c.Code)
+ }else if stored.MFAEnabled{err=ErrMFAUnavailable}else{err=h.store.CreateSession(r.Context(),digest[:],stored.ID,stored.Version,expires)}
+ if errors.Is(err,ErrMissing){fail(w,401,"invalid_credentials");return}
+ if err!=nil{mfaError(w,err);return}
  httpkit.JSON(w,200,map[string]any{"access_token":token,"token_type":"Bearer","expires_at":expires,"account":stored.Account})
 }
 func tokenHash(r *http.Request)([]byte,bool){

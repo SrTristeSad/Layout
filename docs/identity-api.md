@@ -50,3 +50,19 @@ Initialize the first administrator locally, after registering and verifying the 
     go run ./services/identity/cmd/bootstrap-admin ACCOUNT_ID
 
 Use the same IDENTITY_DATABASE_URL as the Identity service. Bootstrap may succeed only once per database and is not an HTTP endpoint. Confirm that the account belongs to the intended administrator before running it. This is an operator-only command, not an end-user installation flow.
+
+## Two-factor authentication (TOTP)
+
+Set IDENTITY_MFA_KEY to a securely generated, standard base64-encoded 32-byte key. Store and back it up separately from the database and Git; all Identity replicas must use the same key. No automatic key rotation exists yet. Without the key enrollment is unavailable and MFA-enabled login fails closed. Losing the key prevents normal MFA access, including recovery-code login.
+
+Verified accounts can enroll optionally. All enrollment endpoints require a live bearer session and current password.
+
+| Method | Path (prefix /api/v1/identity/) | JSON input |
+|---|---|---|
+| POST | mfa/setup | password |
+| POST | mfa/confirm | password, code |
+| POST | mfa/disable | password, code |
+
+Setup returns a base32 secret and otpauth URI for an authenticator app; pending enrollment expires in 10 minutes. Confirm using a six-digit TOTP code. Confirm returns ten single-use recovery codes (32 lowercase hex characters each), only once, and revokes all sessions. Login again with email, password and code (TOTP or recovery code). Missing factor returns 401 mfa_required, invalid or replayed factor returns 401 invalid_mfa_code. TOTP uses HMAC-SHA1, 30-second periods and a one-step clock skew allowance; accepted counters must strictly increase. The enrollment confirmation code itself cannot be replayed for login. Wait for the next code. Disable requires password and valid factor and revokes all sessions. Password reset preserves MFA and clears pending enrollment. Account responses include mfa_enabled.
+
+Secrets are encrypted with AES-256-GCM and bound to account ID; recovery codes are hashed. Factor consumption and session creation are atomic. Setup, confirm and disable are limited to 10 requests/5 minutes per account and share the existing gateway action limit. Never log setup URIs, secrets, codes or recovery codes. Keep server clocks synchronized. MFA is optional even for staff at this stage; mandatory staff MFA, recovery-code regeneration, operator-assisted account recovery and key rotation are pending. Do not expose publicly.

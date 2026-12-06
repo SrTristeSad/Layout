@@ -58,10 +58,12 @@ Identity: IDENTITY_ADDR (default 127.0.0.1:8081).
 
 Clients -> gateway -> identity service. Services run as separate native processes. See docs/architecture.md.
 
-Registration, password authentication and revocable 24-hour bearer sessions, logout-all, expired session cleanup, process-local rate limits, email verification password recovery and built-in RBAC are implemented. See docs/identity-api.md. PostgreSQL integration tests require IDENTITY_TEST_DATABASE_URL pointing to a disposable database. gRPC, event transport, distributed rate limiting and production TLS are pending. Do not deploy publicly.
+Registration, password authentication and revocable 24-hour bearer sessions, logout-all, expired session cleanup, process-local rate limits, email verification, password recovery, built-in RBAC and optional TOTP MFA are implemented. See docs/identity-api.md. PostgreSQL integration tests require IDENTITY_TEST_DATABASE_URL pointing to a disposable database. gRPC, event transport, distributed rate limiting and production TLS are pending. Do not deploy publicly.
 
 No proprietary third-party source is included. Commercial licensing is pending; no open-source license is granted.
 
 Optional SMTP configuration enables email verification and password recovery; see docs/identity-api.md. Without SMTP these endpoints return 503.
 
 Initialize the first administrator locally after email verification with `go run ./services/identity/cmd/bootstrap-admin ACCOUNT_ID`; see docs/identity-api.md.
+
+Set a stable, securely generated base64-encoded 32-byte `IDENTITY_MFA_KEY` to enable two-factor enrollment. See docs/identity-api.md for enrollment and recovery details.
