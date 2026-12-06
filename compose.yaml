@@ -1,0 +1,22 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+      args:
+        SERVICE: gateway/cmd/gateway
+    environment:
+      GATEWAY_ADDR: "0.0.0.0:8080"
+      IDENTITY_URL: "http://identity:8081"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - identity
+  identity:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+      args:
+        SERVICE: services/identity/cmd/identity
+    environment:
+      IDENTITY_ADDR: "0.0.0.0:8081"

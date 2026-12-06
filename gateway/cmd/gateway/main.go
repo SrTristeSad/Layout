@@ -1,0 +1,13 @@
+package main
+
+import (
+ "log"
+ "github.com/SrTristeSad/Layout/gateway/internal/gateway"
+ "github.com/SrTristeSad/Layout/packages/httpkit"
+)
+
+func main() {
+ h, err := gateway.New(httpkit.Env("IDENTITY_URL","http://127.0.0.1:8081"))
+ if err != nil { log.Fatal(err) }
+ if err := httpkit.Serve(httpkit.Env("GATEWAY_ADDR","127.0.0.1:8080"), h); err != nil { log.Fatal(err) }
+}
