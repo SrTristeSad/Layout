@@ -3,9 +3,10 @@
 Decision: microservices from inception, in a monorepo. Each service has its own executable, runtime configuration, internal code and future data ownership. Shared packages contain infrastructure utilities only, not domain logic.
 
 ## Implemented
-- Gateway: public HTTP routes and an explicit reverse proxy route to identity.
+- Gateway: public HTTP routes and an explicit reverse proxy routes to identity and users.
 - Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP, and RBAC with a local first-admin bootstrap and role-change audit, plus optional TOTP MFA with encrypted secrets and single-use recovery codes.
 - Internal session introspection authenticated by per-service credentials, with a reusable Identity client and no direct cross-service database access.
+- Users: separate PostgreSQL database, authenticated profile creation/update, username lookup, visibility and prefix search; uses Identity introspection.
 - Independent native executables and direct local execution.
 
 ## Planned
@@ -18,4 +19,4 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Advanced service authentication (mTLS, credential rotation), server-side TLS, distributed rate limits, observability, further migrations and automated deployment remain pending.
 
 ## Current boundary
-Both services listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
+All three services listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.

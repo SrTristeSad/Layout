@@ -7,7 +7,7 @@ import (
 )
 
 func main() {
- h, err := gateway.New(httpkit.Env("IDENTITY_URL","http://127.0.0.1:8081"))
+ h, err := gateway.NewWithUsers(httpkit.Env("IDENTITY_URL","http://127.0.0.1:8081"),httpkit.Env("USERS_URL","http://127.0.0.1:8082"))
  if err != nil { log.Fatal(err) }
  if err := httpkit.Serve(httpkit.Env("GATEWAY_ADDR","127.0.0.1:8080"), h); err != nil { log.Fatal(err) }
 }

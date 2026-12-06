@@ -69,3 +69,5 @@ Initialize the first administrator locally after email verification with `go run
 Set a stable, securely generated base64-encoded 32-byte `IDENTITY_MFA_KEY` to enable two-factor enrollment. See docs/identity-api.md for enrollment and recovery details.
 
 Internal session introspection is available for configured services through `IDENTITY_SERVICE_KEYS`. See [internal service authentication](docs/service-auth.md). This endpoint is not exposed by the public gateway.
+
+The User Service (port 8082) provides authenticated profile creation, editing, lookup and search with a separate PostgreSQL database. Configure `USERS_DATABASE_URL`, `USERS_IDENTITY_KEY` and Identity's `IDENTITY_SERVICE_KEYS`, then run `go run ./services/users/cmd/users`. See [Users API](docs/users-api.md).
