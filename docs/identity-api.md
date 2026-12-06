@@ -1,6 +1,6 @@
 # Identity API v1
 
-All client requests use the gateway on http://127.0.0.1:8080. POST register/login accepts application/json with email and password. Passwords require at least 12 Unicode code points on registration and are limited to 1024 UTF-8 bytes. Email is normalized to lowercase. Email ownership is not verified.
+All client requests use the gateway on http://127.0.0.1:8080. POST register/login accepts application/json with email and password. Passwords require at least 12 Unicode code points on registration and are limited to 1024 UTF-8 bytes. Email is normalized to lowercase. Email verification is explicit; unverified accounts may log in but cannot recover their passwords by email.
 
 | Method | Path | Response |
 |---|---|---|
@@ -11,7 +11,24 @@ All client requests use the gateway on http://127.0.0.1:8080. POST register/logi
 | POST | /api/v1/identity/logout | 204 (idempotent for a well-formed token), 401 malformed token |
 | POST | /api/v1/identity/logout-all | 204 all sessions revoked, 401 invalid or expired session |
 
-Account: {"id":"opaque identifier","email":"name@example.com"}.
+Account: {"id":"opaque identifier","email":"name@example.com","email_verified":false}.
 Login adds access_token, token_type, expires_at and account. Send Authorization: Bearer TOKEN for me, logout and logout-all. Errors are JSON with an error code from the handler; gateway-generated 404/405 may be plain text. Other errors include 415, 429, 502, 503.
 
-Password hashing: PBKDF2-HMAC-SHA256 with random 16-byte salt and 600,000 iterations. Tokens are 32 random bytes encoded as base64url; only SHA-256 digests are stored. Sessions expire after 24 hours and logout revokes the current token. A local concurrency cap limits password hashing. The gateway limits login to 20 requests/minute and registration to 5/minute per direct peer IP (IPv6 /64); Identity limits login to 10 requests/5 minutes per normalized email. All attempts count, including successful ones. Exceeded limits return 429 and Retry-After. Counters are in-memory per process and reset on restart; distributed rate limits and trusted reverse-proxy handling are pending. Account-level throttling can temporarily affect legitimate users under targeted abuse. Registration conflict reveals account existence; production registration/email verification policy is pending. Expired sessions are purged on startup and every 15 minutes. Logout-all revokes existing sessions for the authenticated account, not concurrent or future logins. Do not log bearer tokens or credentials. TLS is required outside local development.
+Password hashing: PBKDF2-HMAC-SHA256 with random 16-byte salt and 600,000 iterations. Tokens are 32 random bytes encoded as base64url; only SHA-256 digests are stored. Sessions expire after 24 hours and logout revokes the current token. A local concurrency cap limits password hashing. The gateway limits login to 20 requests/minute and registration to 5/minute per direct peer IP (IPv6 /64); Identity limits login to 10 requests/5 minutes per normalized email. All attempts count, including successful ones. Exceeded limits return 429 and Retry-After. Counters are in-memory per process and reset on restart; distributed rate limits and trusted reverse-proxy handling are pending. Account-level throttling can temporarily affect legitimate users under targeted abuse. Registration conflict reveals account existence; production registration policy is pending. Expired sessions are purged on startup and every 15 minutes. Logout-all revokes existing sessions for the authenticated account, not concurrent or future logins. Do not log bearer tokens or credentials. TLS is required outside local development.
+
+## Email verification and password recovery
+
+All four endpoints are POST and require configured SMTP. Without SMTP they return 503.
+
+| Path (prefix /api/v1/identity/) | Input | Success |
+|---|---|---|
+| email/verification/request | Authorization: Bearer TOKEN | 202 |
+| email/verification/confirm | JSON token | 204 |
+| password/reset/request | JSON email | 202 |
+| password/reset/confirm | JSON token, password | 204 |
+
+Verification tokens expire after 24 hours; reset tokens after 30 minutes. Tokens are random, hashed at rest, single-use and purpose-bound; a new issued token replaces the old one. Reset is limited to verified email addresses. Reset increments the credential version and revokes existing sessions, preventing an in-flight login using the old credential from creating a session after reset. An invalid, expired or consumed token returns 400. The worker sends a code, not a frontend link. No code is returned by the API.
+
+The gateway applies a combined 15 requests/minute per peer IP for these endpoints; issuance is limited to 3 requests/15 minutes per email and purpose. Request responses do not indicate whether an account exists. The email job queue is bounded and in-memory, with no delivery guarantee, retry or persistence across restarts; 202 means accepted or suppressed, not delivered. A full queue returns 503. Expired action tokens are purged alongside sessions.
+
+Set IDENTITY_SMTP_ADDR (host:port), IDENTITY_SMTP_FROM (bare email), IDENTITY_SMTP_MODE (starttls by default, or tls for implicit TLS), and optionally IDENTITY_SMTP_USER and IDENTITY_SMTP_PASSWORD together. TLS 1.2 or newer is mandatory; certificate validation remains enabled. Keep secrets outside Git. SMTP delivery and recovery policy require deployment validation.

@@ -20,7 +20,7 @@ Set IDENTITY_DATABASE_URL in the Identity terminal. Example in PowerShell:
 $env:IDENTITY_DATABASE_URL = 'postgres://layout_identity:YOUR_PASSWORD@127.0.0.1:5432/layout_identity?sslmode=disable'
 ```
 
-On Linux use export instead. URL-encode special password characters. sslmode=disable is local development only. The service applies its initial SQL migration on startup.
+On Linux use export instead. URL-encode special password characters. sslmode=disable is local development only. The service applies versioned SQL migrations on startup.
 
 Start Identity first in one terminal:
 
@@ -58,6 +58,8 @@ Identity: IDENTITY_ADDR (default 127.0.0.1:8081).
 
 Clients -> gateway -> identity service. Services run as separate native processes. See docs/architecture.md.
 
-Registration, password authentication and revocable 24-hour bearer sessions, logout-all, expired session cleanup and process-local rate limits are implemented. See docs/identity-api.md. PostgreSQL integration tests require IDENTITY_TEST_DATABASE_URL pointing to a disposable database. gRPC, event transport, email verification, distributed rate limiting and production TLS are pending. Do not deploy publicly.
+Registration, password authentication and revocable 24-hour bearer sessions, logout-all, expired session cleanup process-local rate limits, email verification and password recovery are implemented. See docs/identity-api.md. PostgreSQL integration tests require IDENTITY_TEST_DATABASE_URL pointing to a disposable database. gRPC, event transport, distributed rate limiting and production TLS are pending. Do not deploy publicly.
 
 No proprietary third-party source is included. Commercial licensing is pending; no open-source license is granted.
+
+Optional SMTP configuration enables email verification and password recovery; see docs/identity-api.md. Without SMTP these endpoints return 503.

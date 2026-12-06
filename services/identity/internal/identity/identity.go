@@ -32,7 +32,7 @@ type handler struct {
 
 type credentials struct { Email string `json:"email"`; Password string `json:"password"` }
 
-func New(store Store) http.Handler {
+func New(store Store, recovery ...*Recovery) http.Handler {
  h:=&handler{store:store,slots:make(chan struct{},4),loginLimit:ratelimit.New(10,5*time.Minute,10000)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){
@@ -47,6 +47,11 @@ func New(store Store) http.Handler {
  mux.HandleFunc("GET /internal/v1/me",h.me)
  mux.HandleFunc("POST /internal/v1/logout",h.logout)
  mux.HandleFunc("POST /internal/v1/logout-all",h.logoutAll)
+ if len(recovery)>0 && recovery[0]!=nil{recovery[0].routes(mux,h)}else{
+  for _,path:=range []string{"email/verification/request","email/verification/confirm","password/reset/request","password/reset/confirm"}{
+   mux.HandleFunc("POST /internal/v1/"+path,func(w http.ResponseWriter,r *http.Request){fail(w,503,"mail_unavailable")})
+  }
+ }
  return mux
 }
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
@@ -101,7 +106,7 @@ func (h *handler) login(w http.ResponseWriter,r *http.Request){
  token:=base64.RawURLEncoding.EncodeToString(raw)
  digest:=sha256.Sum256([]byte(token))
  expires:=time.Now().UTC().Add(sessionTTL)
- if err=h.store.CreateSession(r.Context(),digest[:],stored.ID,expires);err!=nil{fail(w,503,"storage_unavailable");return}
+ if err=h.store.CreateSession(r.Context(),digest[:],stored.ID,stored.Version,expires);errors.Is(err,ErrMissing){fail(w,401,"invalid_credentials");return}else if err!=nil{fail(w,503,"storage_unavailable");return}
  httpkit.JSON(w,200,map[string]any{"access_token":token,"token_type":"Bearer","expires_at":expires,"account":stored.Account})
 }
 func tokenHash(r *http.Request)([]byte,bool){

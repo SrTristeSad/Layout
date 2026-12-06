@@ -9,6 +9,7 @@ import (
 
  "github.com/SrTristeSad/Layout/services/identity/internal/identity"
  "github.com/SrTristeSad/Layout/packages/httpkit"
+ "github.com/SrTristeSad/Layout/packages/mailkit"
 )
 func main(){
  dsn:=os.Getenv("IDENTITY_DATABASE_URL")
@@ -33,5 +34,14 @@ func main(){
   }
  }()
  defer func(){stopCleanup();<-done}()
- if err=httpkit.Serve(httpkit.Env("IDENTITY_ADDR","127.0.0.1:8081"),identity.New(store));err!=nil{log.Print(err);stopCleanup();<-done;os.Exit(1)}
+ var recovery *identity.Recovery
+ if address:=os.Getenv("IDENTITY_SMTP_ADDR");address!=""{
+  mailer:=mailkit.SMTP{Address:address,From:os.Getenv("IDENTITY_SMTP_FROM"),Username:os.Getenv("IDENTITY_SMTP_USER"),Password:os.Getenv("IDENTITY_SMTP_PASSWORD"),Mode:httpkit.Env("IDENTITY_SMTP_MODE","starttls")}
+  if err:=mailer.Validate();err!=nil{log.Fatal("invalid Identity SMTP configuration")}
+  recovery=identity.NewRecovery(store,mailer)
+  workerDone:=make(chan struct{})
+  go func(){defer close(workerDone);recovery.Run(cleanupCtx)}()
+  defer func(){stopCleanup();<-workerDone}()
+ }
+ if err=httpkit.Serve(httpkit.Env("IDENTITY_ADDR","127.0.0.1:8081"),identity.New(store,recovery));err!=nil{log.Print(err);stopCleanup();<-done;os.Exit(1)}
 }

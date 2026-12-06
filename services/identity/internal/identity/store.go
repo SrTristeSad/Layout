@@ -13,22 +13,27 @@ import (
 //go:embed migrations/001_initial.sql
 var initialMigration string
 
+//go:embed migrations/002_account_actions.sql
+var actionMigration string
+
 var ErrMissing = errors.New("not found")
 var ErrConflict = errors.New("conflict")
 
 type Account struct {
  ID string `json:"id"`
  Email string `json:"email"`
+ EmailVerified bool `json:"email_verified"`
 }
 type Credential struct {
  Account
  Salt, Hash []byte
  Iterations int
+ Version int64
 }
 type Store interface {
  Create(context.Context, Credential) error
  Credential(context.Context,string) (Credential,error)
- CreateSession(context.Context,[]byte,string,time.Time) error
+ CreateSession(context.Context,[]byte,string,int64,time.Time) error
  Session(context.Context,[]byte) (Account,error)
  Revoke(context.Context,[]byte) error
  RevokeAll(context.Context,[]byte) error
@@ -42,11 +47,14 @@ func (p Postgres) Migrate(ctx context.Context) error {
  defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716421)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS identity_schema_versions (version INTEGER PRIMARY KEY)");err!=nil{return err}
- var exists bool
- if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM identity_schema_versions WHERE version=1)").Scan(&exists);err!=nil{return err}
- if !exists {
-  if _,err=tx.ExecContext(ctx,initialMigration);err!=nil{return err}
-  if _,err=tx.ExecContext(ctx,"INSERT INTO identity_schema_versions(version) VALUES(1)");err!=nil{return err}
+ for i, migration:=range []string{initialMigration,actionMigration}{
+  version:=i+1
+  var exists bool
+  if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM identity_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
+  if !exists {
+   if _,err=tx.ExecContext(ctx,migration);err!=nil{return err}
+   if _,err=tx.ExecContext(ctx,"INSERT INTO identity_schema_versions(version) VALUES($1)",version);err!=nil{return err}
+  }
  }
  return tx.Commit()
 }
@@ -58,16 +66,21 @@ func (p Postgres) Create(ctx context.Context,c Credential) error {
  return err
 }
 func (p Postgres) Credential(ctx context.Context,email string)(c Credential,err error){
- err=p.DB.QueryRowContext(ctx,"SELECT id,email,password_salt,password_hash,password_iterations FROM accounts WHERE email=$1",email).Scan(&c.ID,&c.Email,&c.Salt,&c.Hash,&c.Iterations)
+ err=p.DB.QueryRowContext(ctx,"SELECT id,email,email_verified_at IS NOT NULL,password_salt,password_hash,password_iterations,credential_version FROM accounts WHERE email=$1",email).Scan(&c.ID,&c.Email,&c.EmailVerified,&c.Salt,&c.Hash,&c.Iterations,&c.Version)
  if errors.Is(err,sql.ErrNoRows){err=ErrMissing}
  return
 }
-func (p Postgres) CreateSession(ctx context.Context,hash []byte,id string,expires time.Time)error{
- _,err:=p.DB.ExecContext(ctx,"INSERT INTO sessions(token_hash,account_id,expires_at) VALUES($1,$2,$3)",hash,id,expires)
- return err
+func (p Postgres) CreateSession(ctx context.Context,hash []byte,id string,version int64,expires time.Time)error{
+ tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
+ var current int64
+ err=tx.QueryRowContext(ctx,"SELECT credential_version FROM accounts WHERE id=$1 FOR UPDATE",id).Scan(&current)
+ if errors.Is(err,sql.ErrNoRows){return ErrMissing};if err!=nil{return err}
+ if current!=version{return ErrMissing}
+ if _,err=tx.ExecContext(ctx,"INSERT INTO sessions(token_hash,account_id,expires_at) VALUES($1,$2,$3)",hash,id,expires);err!=nil{return err}
+ return tx.Commit()
 }
 func (p Postgres) Session(ctx context.Context,hash []byte)(a Account,err error){
- err=p.DB.QueryRowContext(ctx,"SELECT a.id,a.email FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now()",hash).Scan(&a.ID,&a.Email)
+ err=p.DB.QueryRowContext(ctx,"SELECT a.id,a.email,a.email_verified_at IS NOT NULL FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=$1 AND s.expires_at>now()",hash).Scan(&a.ID,&a.Email,&a.EmailVerified)
  if errors.Is(err,sql.ErrNoRows){err=ErrMissing}
  return
 }
@@ -86,5 +99,7 @@ func (p Postgres) Revoke(ctx context.Context,hash []byte)error{
  }
  func (p Postgres) PurgeExpired(ctx context.Context)(int64,error){
   result,err:=p.DB.ExecContext(ctx,"DELETE FROM sessions WHERE expires_at<=now()")
-  if err!=nil{return 0,err};return result.RowsAffected()
+  if err!=nil{return 0,err}
+  if _,err=p.DB.ExecContext(ctx,"DELETE FROM account_actions WHERE expires_at<=now()");err!=nil{return 0,err}
+  return result.RowsAffected()
  }

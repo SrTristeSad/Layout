@@ -14,7 +14,7 @@ type memory struct{ c Credential; token []byte; expires time.Time }
 func(m *memory) Ping(context.Context)error{return nil}
 func(m *memory) Create(_ context.Context,c Credential)error{if m.c.ID!=""{return ErrConflict};m.c=c;return nil}
 func(m *memory) Credential(_ context.Context,email string)(Credential,error){if m.c.Email==email{return m.c,nil};return Credential{},ErrMissing}
-func(m *memory) CreateSession(_ context.Context,hash []byte,_ string,expires time.Time)error{m.token=hash;m.expires=expires;return nil}
+func(m *memory) CreateSession(_ context.Context,hash []byte,_ string,_ int64,expires time.Time)error{m.token=hash;m.expires=expires;return nil}
 func(m *memory) Session(_ context.Context,hash []byte)(Account,error){if string(hash)==string(m.token)&&time.Now().Before(m.expires){return m.c.Account,nil};return Account{},ErrMissing}
 func(m *memory) Revoke(_ context.Context,hash []byte)error{if string(hash)==string(m.token){m.token=nil};return nil}
 func(m *memory) RevokeAll(_ context.Context,hash []byte)error{if string(hash)!=string(m.token)||!time.Now().Before(m.expires){return ErrMissing};m.token=nil;return nil}

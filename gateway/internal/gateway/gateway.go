@@ -32,7 +32,7 @@ func New(identityURL string) (http.Handler,error) {
    p.Out.URL.RawPath=""
    p.Out.Header.Del("X-User-ID")
    p.Out.Header.Del("X-User-Role")
-   if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" && p.In.PathValue("operation") != "logout-all" { p.Out.Header.Del("Authorization") }
+   if p.In.PathValue("operation") != "me" && p.In.PathValue("operation") != "logout" && p.In.PathValue("operation") != "logout-all" && p.In.PathValue("operation") != "email/verification/request" { p.Out.Header.Del("Authorization") }
    p.Out.Header.Del("Cookie")
    p.SetXForwarded()
   },
@@ -42,6 +42,7 @@ func New(identityURL string) (http.Handler,error) {
  }
  loginLimit:=ratelimit.New(20,time.Minute,10000)
  registerLimit:=ratelimit.New(5,time.Minute,10000)
+ actionLimit:=ratelimit.New(15,time.Minute,10000)
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){
   httpkit.JSON(w,200,map[string]string{"status":"ok","service":"gateway"})
@@ -49,11 +50,11 @@ func New(identityURL string) (http.Handler,error) {
  mux.HandleFunc("GET /api/v1",func(w http.ResponseWriter,r *http.Request){
   httpkit.JSON(w,200,map[string]string{"name":"Layout","version":"v1"})
  })
- for _, route := range []struct{method, operation string}{{"GET","status"},{"POST","register"},{"POST","login"},{"GET","me"},{"POST","logout"},{"POST","logout-all"}} {
+ for _, route := range []struct{method, operation string}{{"GET","status"},{"POST","register"},{"POST","login"},{"GET","me"},{"POST","logout"},{"POST","logout-all"},{"POST","email/verification/request"},{"POST","email/verification/confirm"},{"POST","password/reset/request"},{"POST","password/reset/confirm"}} {
   operation:=route.operation
   mux.HandleFunc(route.method+" /api/v1/identity/"+operation,func(w http.ResponseWriter,r *http.Request){
    var limiter *ratelimit.Limiter
-   switch operation {case "login":limiter=loginLimit;case "register":limiter=registerLimit}
+   switch operation {case "login":limiter=loginLimit;case "register":limiter=registerLimit;case "email/verification/request","email/verification/confirm","password/reset/request","password/reset/confirm":limiter=actionLimit}
    if limiter!=nil {
     if ok,retry:=limiter.Allow(clientKey(r.RemoteAddr),time.Now());!ok{
      w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10))
