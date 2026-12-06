@@ -22,7 +22,8 @@ func NewWithMedia(identityURL,usersURL,socialURL,postsURL,mediaURL string) (http
 func NewWithFeed(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL string) (http.Handler,error) {return NewWithChat(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,"")}
 func NewWithChat(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL string) (http.Handler,error) {return NewWithNotifications(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,"")}
 func NewWithNotifications(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL string) (http.Handler,error) {return NewWithCommunity(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,"")}
-func NewWithCommunity(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL string) (http.Handler,error) {
+func NewWithCommunity(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL string) (http.Handler,error) {return NewWithAdmin(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,"")}
+func NewWithAdmin(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,chatURL,notificationsURL,communityURL,adminURL string) (http.Handler,error) {
  target,err := url.Parse(identityURL)
  if err != nil || target == nil || target.Hostname()=="" || (target.Scheme!="http" && target.Scheme!="https") || target.User!=nil || (target.Path!="" && target.Path!="/") || target.RawQuery!="" || target.Fragment!="" {
   return nil,fmt.Errorf("invalid IDENTITY_URL: expected HTTP(S) origin")
@@ -82,6 +83,7 @@ func NewWithCommunity(identityURL,usersURL,socialURL,postsURL,mediaURL,feedURL,c
  if err:=registerChat(mux,chatURL,transport);err!=nil{return nil,err}
  if err:=registerNotifications(mux,notificationsURL,transport);err!=nil{return nil,err}
  if err:=registerCommunity(mux,communityURL,transport);err!=nil{return nil,err}
+ if err:=registerAdmin(mux,adminURL,transport);err!=nil{return nil,err}
  return mux,nil
 }
 

@@ -12,7 +12,7 @@ import (
 )
 type accountLookup interface{AccountExists(context.Context,string)(bool,error)}
 func(p Postgres) AccountExists(ctx context.Context,id string)(exists bool,err error){
- err=p.DB.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1)",id).Scan(&exists);return
+ err=p.DB.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND NOT suspended)",id).Scan(&exists);return
 }
 func registerSocialLookup(mux *http.ServeMux,store Store,keys *serviceauth.Keyring){
  limit:=ratelimit.New(1200,time.Minute,2)

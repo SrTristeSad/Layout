@@ -19,6 +19,7 @@ func(f *moderationFake) Moderate(_ context.Context,community,id,actor string,hid
  if f.p.ID!=id||f.p.CommunityID!=community{return ErrMissing}
  f.p.Hidden=hidden;f.p.Revision++;return nil
 }
+func(f *moderationFake) ModerationAudit(context.Context,string,int64,int)([]ModerationEntry,error){return []ModerationEntry{},nil}
 func TestCommunityModerationAPI(t *testing.T){
  s:=&moderationFake{communityPostFake:communityPostFake{attachmentFake:attachmentFake{fakeStore:fakeStore{p:Post{ID:a,AuthorID:b,CommunityID:c,Visibility:"private",Body:"hidden body",MediaIDs:[]string{c}}}}}}
  access:=&communityFake{access:communityclient.Access{Read:true,Interact:true,Publish:true,Kind:"group"}}

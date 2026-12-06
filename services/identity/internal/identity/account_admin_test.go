@@ -1,0 +1,52 @@
+package identity
+
+import (
+ "context"
+ "database/sql"
+ "encoding/hex"
+ "errors"
+ "os"
+ "testing"
+ "time"
+)
+func TestPostgresAccountAdministration(t *testing.T){
+ dsn:=os.Getenv("IDENTITY_TEST_DATABASE_URL");if dsn==""{t.Skip("requires disposable PostgreSQL database")}
+ db,err:=sql.Open("postgres",dsn);if err!=nil{t.Fatal(err)};defer db.Close();db.SetMaxOpenConns(1)
+ ctx,cancel:=context.WithTimeout(context.Background(),45*time.Second);defer cancel()
+ raw,err:=randomBytes(8);if err!=nil{t.Fatal(err)}
+ schema:="admin_test_"+hex.EncodeToString(raw)
+ if _,err=db.ExecContext(ctx,"CREATE SCHEMA "+schema);err!=nil{t.Fatal(err)}
+ defer db.Exec("DROP SCHEMA "+schema+" CASCADE")
+ if _,err=db.ExecContext(ctx,"SET search_path TO "+schema);err!=nil{t.Fatal(err)}
+ p:=Postgres{DB:db};if err=p.Migrate(ctx);err!=nil{t.Fatal(err)};if err=p.Migrate(ctx);err!=nil{t.Fatal(err)}
+ create:=func(email string)(string,[]byte){
+  t.Helper();raw,e:=randomBytes(16);if e!=nil{t.Fatal(e)};id:=hex.EncodeToString(raw)
+  if e=p.Create(ctx,Credential{Account:Account{ID:id,Email:email},Salt:make([]byte,16),Hash:make([]byte,32),Iterations:iterations});e!=nil{t.Fatal(e)}
+  if _,e=db.ExecContext(ctx,"UPDATE accounts SET email_verified_at=now() WHERE id=$1",id);e!=nil{t.Fatal(e)}
+  token,e:=randomBytes(32);if e!=nil{t.Fatal(e)}
+  if e=p.CreateSession(ctx,token,id,1,time.Now().Add(time.Hour));e!=nil{t.Fatal(e)}
+  return id,token
+ }
+ admin,at:=create("admin@example.com");user,ut:=create("user@example.com");staff,st:=create("staff@example.com")
+ if err=p.BootstrapAdmin(ctx,admin);err!=nil{t.Fatal(err)}
+ if err=p.ChangeRole(ctx,at,staff,"moderator",true);err!=nil{t.Fatal(err)}
+ if _,err=p.AdminAccounts(ctx,ut,"",10);!errors.Is(err,ErrForbidden){t.Fatal("user access",err)}
+ if err=p.AdminSetStatus(ctx,st,user,true,"no");!errors.Is(err,ErrForbidden){t.Fatal("moderator suspension",err)}
+ if err=p.AdminSetStatus(ctx,at,admin,true,"no");!errors.Is(err,ErrForbidden){t.Fatal("self suspension",err)}
+ if err=p.AdminSetStatus(ctx,at,staff,true,"no");!errors.Is(err,ErrForbidden){t.Fatal("staff suspension",err)}
+ if err=p.AdminSetStatus(ctx,at,user,true,"policy violation");err!=nil{t.Fatal(err)}
+ if err=p.AdminSetStatus(ctx,at,user,true,"retry");err!=nil{t.Fatal(err)}
+ if _,err=p.Session(ctx,ut);!errors.Is(err,ErrMissing){t.Fatal("session not revoked",err)}
+ if _,err=p.Access(ctx,ut);!errors.Is(err,ErrMissing){t.Fatal("access not revoked",err)}
+ if _,err=p.Credential(ctx,"user@example.com");!errors.Is(err,ErrMissing){t.Fatal("credential accessible",err)}
+ if err=p.CreateSession(ctx,ut,user,2,time.Now().Add(time.Hour));!errors.Is(err,ErrMissing){t.Fatal("suspended login",err)}
+ if err=p.CreateMFASession(ctx,ut,user,2,time.Now().Add(time.Hour),nil,"");!errors.Is(err,ErrMissing){t.Fatal("suspended MFA login",err)}
+ if err=p.ChangeRole(ctx,at,user,"moderator",true);!errors.Is(err,ErrForbidden){t.Fatal("suspended role",err)}
+ items,err:=p.AdminAccounts(ctx,at,"",10);if err!=nil||len(items)!=3{t.Fatal(items,err)}
+ found:=false;for _,v:=range items{if v.ID==user&&v.Suspended{found=true}};if !found{t.Fatal("status absent")}
+ if err=p.AdminSetStatus(ctx,at,user,false,"reviewed");err!=nil{t.Fatal(err)}
+ if _,err=p.Session(ctx,ut);!errors.Is(err,ErrMissing){t.Fatal("old session revived",err)}
+ cred,err:=p.Credential(ctx,"user@example.com");if err!=nil||cred.Version!=3{t.Fatal(cred.Version,err)}
+ if err=p.CreateSession(ctx,ut,user,cred.Version,time.Now().Add(time.Hour));err!=nil{t.Fatal(err)}
+ entries,err:=p.AdminStatusAudit(ctx,at,0,50);if err!=nil||len(entries)!=2||entries[0].Suspended||!entries[1].Suspended{t.Fatal(entries,err)}
+}

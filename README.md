@@ -97,3 +97,5 @@ The Community Service (8089) provides groups and pages, membership approval and 
 Community posts and timelines, bans and page publishing permissions are integrated with Posts; configure `COMMUNITY_SERVICE_KEYS` and `POSTS_COMMUNITY_KEY` as described in [Community API](docs/community-api.md#community-publishing-and-bans).
 
 Community administration includes avatars/covers, transfer, reversible archiving, counters, audit and post hiding/restoration. See [Community administration](docs/community-api.md#administration-and-media).
+
+Administration Service (8090) provides account listing, suspension/reactivation and status audit via Identity. See [Administration API](docs/admin-api.md).

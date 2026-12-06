@@ -13,6 +13,7 @@ import (
 
 func registerIntrospection(mux *http.ServeMux,store Store,keys *serviceauth.Keyring){
  registerSocialLookup(mux,store,keys)
+ registerAccountAdmin(mux,store,keys)
  limit:=ratelimit.New(1200,time.Minute,128)
  mux.HandleFunc("POST /internal/v1/session/introspect",func(w http.ResponseWriter,r *http.Request){
   name,ok:=keys.Authenticate(r)
