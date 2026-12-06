@@ -4,7 +4,23 @@ Independent, API-first social networking platform built as independently deploya
 
 ## Local development
 
-Requires Go 1.22+. No container runtime is required.
+Requires Go 1.25+ and a native PostgreSQL installation. No container runtime is required.
+
+Create a dedicated PostgreSQL role and database using psql as an administrator (choose your own strong password):
+
+```sql
+CREATE ROLE layout_identity LOGIN;
+\\password layout_identity
+CREATE DATABASE layout_identity OWNER layout_identity;
+```
+
+Set IDENTITY_DATABASE_URL in the Identity terminal. Example in PowerShell:
+
+```powershell
+$env:IDENTITY_DATABASE_URL = 'postgres://layout_identity:YOUR_PASSWORD@127.0.0.1:5432/layout_identity?sslmode=disable'
+```
+
+On Linux use export instead. URL-encode special password characters. sslmode=disable is local development only. The service applies its initial SQL migration on startup.
 
 Start Identity first in one terminal:
 
@@ -42,6 +58,6 @@ Identity: IDENTITY_ADDR (default 127.0.0.1:8081).
 
 Clients -> gateway -> identity service. Services run as separate native processes. See docs/architecture.md.
 
-Authentication, persistence, gRPC and event transport are not yet implemented. Do not deploy publicly.
+Registration, password authentication and revocable 24-hour bearer sessions are implemented. See docs/identity-api.md. PostgreSQL integration tests require IDENTITY_TEST_DATABASE_URL pointing to a disposable database. gRPC, event transport, email verification, rate limiting per client and production TLS are pending. Do not deploy publicly.
 
 No proprietary third-party source is included. Commercial licensing is pending; no open-source license is granted.
