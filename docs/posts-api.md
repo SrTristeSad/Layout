@@ -61,3 +61,5 @@ posts callers, accepts a viewer and up to 51 targets, and returns blocked
 Use independent random 32-byte hex secrets; never commit them.
 
 Do not expose the development stack publicly.
+
+Community posts use the separate community-scoped endpoints documented in [Community API](community-api.md#community-publishing-and-bans). Their stored visibility is private as a fail-safe; actual read permission is evaluated by Community. They never appear in the personal feed or personal post listing.

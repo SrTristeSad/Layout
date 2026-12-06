@@ -13,6 +13,9 @@ import (
 //go:embed migrations/001_community.sql
 var migration string
 
+//go:embed migrations/002_bans.sql
+var bansMigration string
+
 var ErrMissing=errors.New("community not found")
 var ErrForbidden=errors.New("operation forbidden")
 var ErrState=errors.New("invalid membership transition")
@@ -49,9 +52,11 @@ func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716491)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS community_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- var exists bool
- if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM community_schema_versions WHERE version=1)").Scan(&exists);err!=nil{return err}
- if !exists{if _,err=tx.ExecContext(ctx,migration);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO community_schema_versions VALUES(1)");err!=nil{return err}}
+ for i,sqlText:=range []string{migration,bansMigration}{
+  version:=i+1;var exists bool
+  if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM community_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
+  if !exists{if _,err=tx.ExecContext(ctx,sqlText);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO community_schema_versions VALUES($1)",version);err!=nil{return err}}
+ }
  return tx.Commit()
 }
 type scanner interface{Scan(...any)error}
@@ -71,11 +76,11 @@ func(p Postgres) Create(ctx context.Context,v Community)(Community,error){
  return out,tx.Commit()
 }
 func(p Postgres) Get(ctx context.Context,id,actor string)(Community,error){
- return scan(p.DB.QueryRowContext(ctx,"SELECT "+cols+joined+" WHERE c.id=$2 AND (c.visibility='public' OR m.role IN ('owner','admin','moderator','member'))",actor,id))
+ return scan(p.DB.QueryRowContext(ctx,"SELECT "+cols+joined+" WHERE c.id=$2 AND COALESCE(m.role,'none')<>'banned' AND (c.visibility='public' OR m.role IN ('owner','admin','moderator','member'))",actor,id))
 }
 func(p Postgres) List(ctx context.Context,actor,after string,limit int,own bool)([]Community,error){
  if limit<1||limit>51{return nil,ErrState}
- condition:="c.visibility='public'"
+ condition:="c.visibility='public' AND COALESCE(m.role,'none')<>'banned'"
  if own{condition="m.role IN ('owner','admin','moderator','member')"}
  rows,err:=p.DB.QueryContext(ctx,"SELECT "+cols+joined+" WHERE c.id>$2 AND "+condition+" ORDER BY c.id LIMIT $3",actor,after,limit)
  if err!=nil{return nil,err};defer rows.Close()
@@ -103,6 +108,7 @@ func(p Postgres) Update(ctx context.Context,id,actor string,v Community)(Communi
 func(p Postgres) Join(ctx context.Context,id,actor string)(string,error){
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return "",err};defer tx.Rollback()
  v,err:=lock(ctx,tx,id,actor);if err!=nil{return "",err}
+ if v.Role=="banned"{return "",ErrForbidden}
  if v.Role!="none"{return v.Role,tx.Commit()}
  role:="member";if v.Visibility=="private"{role="pending"}
  if _,err=tx.ExecContext(ctx,"INSERT INTO community_members(community_id,account_id,role) VALUES($1,$2,$3)",id,actor,role);err!=nil{return "",err}
@@ -111,7 +117,7 @@ func(p Postgres) Join(ctx context.Context,id,actor string)(string,error){
 func(p Postgres) Leave(ctx context.Context,id,actor string)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  v,err:=lock(ctx,tx,id,actor);if err!=nil{return err}
- if v.Role=="owner"{return ErrForbidden}
+ if v.Role=="owner"||v.Role=="banned"{return ErrForbidden}
  if v.Role=="none"{return ErrMissing}
  if _,err=tx.ExecContext(ctx,"DELETE FROM community_members WHERE community_id=$1 AND account_id=$2",id,actor);err!=nil{return err}
  return tx.Commit()
@@ -122,7 +128,7 @@ func(p Postgres) Members(ctx context.Context,id,actor,after string,limit int,pen
  v,err:=scan(tx.QueryRowContext(ctx,"SELECT "+cols+joined+" WHERE c.id=$2",actor,id));if err!=nil{return nil,err}
  if !active(v.Role){return nil,ErrMissing}
  if pending&&!staff(v.Role){return nil,ErrForbidden}
- rows,err:=tx.QueryContext(ctx,"SELECT account_id,role,joined_at FROM community_members WHERE community_id=$1 AND account_id>$2 AND (role='pending')=$3 ORDER BY account_id LIMIT $4",id,after,pending,limit)
+ rows,err:=tx.QueryContext(ctx,"SELECT account_id,role,joined_at FROM community_members WHERE community_id=$1 AND account_id>$2 AND role<>'banned' AND (role='pending')=$3 ORDER BY account_id LIMIT $4",id,after,pending,limit)
  if err!=nil{return nil,err}
  out:=[]Member{};for rows.Next(){var v Member;if err=rows.Scan(&v.AccountID,&v.Role,&v.JoinedAt);err!=nil{rows.Close();return nil,err};out=append(out,v)}
  err=rows.Err();rows.Close();if err!=nil{return nil,err};return out,tx.Commit()
@@ -139,7 +145,9 @@ func(p Postgres) Change(ctx context.Context,id,actor,target,op string)error{
  switch op{
  case "approve":if role!="pending"{return ErrState};next="member"
  case "reject":if role!="pending"{return ErrState}
- case "remove":if role=="pending"{return ErrState};if role!="member"&&v.Role!="owner"{return ErrForbidden}
+ case "ban":if role=="banned"{return nil};if role!="member"&&role!="pending"&&v.Role!="owner"{return ErrForbidden};next="banned"
+ case "unban":if role!="banned"{return ErrState}
+ case "remove":if role=="pending"||role=="banned"{return ErrState};if role!="member"&&v.Role!="owner"{return ErrForbidden}
  case "admin","moderator","member":if v.Role!="owner"{return ErrForbidden};if !active(role){return ErrState};next=op
  default:return ErrState
  }

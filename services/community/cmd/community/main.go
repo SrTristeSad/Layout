@@ -9,6 +9,7 @@ import (
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
  "github.com/SrTristeSad/Layout/services/community/internal/community"
 )
 func main(){
@@ -19,5 +20,6 @@ func main(){
  store:=community.Postgres{DB:db}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel()
  if err!=nil{log.Fatal("community migration failed")}
- if err=httpkit.Serve(httpkit.Env("COMMUNITY_ADDR","127.0.0.1:8089"),community.New(store,auth));err!=nil{log.Fatal(err)}
+ keys,err:=serviceauth.Parse(os.Getenv("COMMUNITY_SERVICE_KEYS"));if err!=nil{log.Fatal("invalid COMMUNITY_SERVICE_KEYS")}
+ if err=httpkit.Serve(httpkit.Env("COMMUNITY_ADDR","127.0.0.1:8089"),community.NewWithServices(store,auth,keys));err!=nil{log.Fatal(err)}
 }

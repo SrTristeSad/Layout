@@ -24,7 +24,7 @@ func registerCommunity(mux *http.ServeMux,origin string,transport http.RoundTrip
   },ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){httpkit.JSON(w,502,map[string]string{"error":"community_unavailable"})}}
  }
  limiter:=ratelimit.New(120,time.Minute,10000)
- for _,pattern:=range []string{"GET /status","POST /communities","GET /communities","GET /communities/me","GET /communities/{id}","PUT /communities/{id}","POST /communities/{id}/join","DELETE /communities/{id}/membership","GET /communities/{id}/members","GET /communities/{id}/requests","PUT /communities/{id}/members/{member}"}{
+ for _,pattern:=range []string{"GET /status","POST /communities","GET /communities","GET /communities/me","GET /communities/{id}","PUT /communities/{id}","POST /communities/{id}/join","DELETE /communities/{id}/membership","GET /communities/{id}/members","GET /communities/{id}/requests","GET /communities/{id}/bans","PUT /communities/{id}/members/{member}"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /api/v1/community"+path,func(w http.ResponseWriter,r *http.Request){
    if proxy==nil{httpkit.JSON(w,503,map[string]string{"error":"community_unavailable"});return}

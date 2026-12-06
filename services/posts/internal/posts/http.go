@@ -25,7 +25,7 @@ import (
 )
 type Auth interface{Introspect(context.Context,string)(identityclient.Principal,error)}
 type Social interface{Check(context.Context,string,[]string)(map[string]socialclient.Relation,error)}
-type handler struct{store Store; auth Auth; social Social; media mediaclient.Media; limit *ratelimit.Limiter}
+type handler struct{store Store; auth Auth; social Social; media mediaclient.Media; community CommunityAccess; limit *ratelimit.Limiter}
 var idPattern=regexp.MustCompile("^[0-9a-f]{32}$")
 func newID()(string,error){var b [16]byte;_,err:=rand.Read(b[:]);return hex.EncodeToString(b[:]),err}
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
@@ -41,18 +41,20 @@ func(h *handler) protected(next action)http.HandlerFunc{
   if err!=nil{fail(w,503,"identity_unavailable");return}
   if !idPattern.MatchString(a.AccountID)||!a.HasPermission("account.self"){fail(w,403,"forbidden");return}
   if ok,retry:=h.limit.Allow(a.AccountID,time.Now());!ok{w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10));fail(w,429,"rate_limited");return}
-  for _,key:=range []string{"id","comment","media"}{if v:=r.PathValue(key);v!=""&&!idPattern.MatchString(v){fail(w,404,"not_found");return}}
+  for _,key:=range []string{"id","comment","media","community"}{if v:=r.PathValue(key);v!=""&&!idPattern.MatchString(v){fail(w,404,"not_found");return}}
   next(w,r,a.AccountID)
  }
 }
 func New(store Store,auth Auth,social Social)http.Handler{return NewWithMedia(store,auth,social,nil)}
 func NewWithMedia(store Store,auth Auth,social Social,media mediaclient.Media)http.Handler{return NewWithServices(store,auth,social,media,nil)}
-func NewWithServices(store Store,auth Auth,social Social,media mediaclient.Media,keys *serviceauth.Keyring)http.Handler{
- h:=&handler{store:store,auth:auth,social:social,media:media,limit:ratelimit.New(60,time.Minute,10000)}
+func NewWithServices(store Store,auth Auth,social Social,media mediaclient.Media,keys *serviceauth.Keyring)http.Handler{return NewWithCommunity(store,auth,social,media,keys,nil)}
+func NewWithCommunity(store Store,auth Auth,social Social,media mediaclient.Media,keys *serviceauth.Keyring,community CommunityAccess)http.Handler{
+ h:=&handler{store:store,auth:auth,social:social,media:media,community:community,limit:ratelimit.New(60,time.Minute,10000)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"posts","status":"ok"})})
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,map[string]string{"service":"posts","status":"ok"})})
  for pattern,fn:=range map[string]action{
+  "POST /communities/{community}/posts":h.createCommunity,"GET /communities/{community}/posts":h.communityTimeline,"PUT /communities/{community}/posts/{id}":h.updateCommunity,
   "POST /posts":h.create,"GET /posts/me":h.own,"GET /posts/{id}":h.get,
   "PUT /posts/{id}":h.update,"DELETE /posts/{id}":h.delete,
   "POST /posts/{id}/comments":h.addComment,"GET /posts/{id}/comments":h.comments,
@@ -83,6 +85,11 @@ func input(w http.ResponseWriter,r *http.Request,creating bool)(Post,bool){
 }
 func(h *handler) visible(w http.ResponseWriter,r *http.Request,actor string)(Post,bool){
  p,err:=h.store.Get(r.Context(),r.PathValue("id"));if err!=nil{storeError(w,err);return Post{},false}
+ if p.CommunityID!=""{
+  if _,ok:=h.communityAccess(w,r,actor,p.CommunityID,"read");!ok{return Post{},false}
+  if p.AuthorID==actor{return p,true}
+  if !h.authorVisible(w,r,actor,p.AuthorID){return Post{},false};return p,true
+ }
  if p.AuthorID==actor{return p,true}
  if p.Visibility=="private"{fail(w,404,"not_found");return Post{},false}
  rel,err:=h.social.Check(r.Context(),actor,[]string{p.AuthorID})
@@ -114,6 +121,7 @@ func(h *handler) own(w http.ResponseWriter,r *http.Request,actor string){
 }
 func(h *handler) addComment(w http.ResponseWriter,r *http.Request,actor string){
  p,ok:=h.visible(w,r,actor);if !ok{return}
+ if p.CommunityID!=""{if _,ok=h.communityAccess(w,r,actor,p.CommunityID,"interact");!ok{return}}
  var in struct{Body string `json:"body"`};if !read(w,r,&in){return};in.Body=strings.TrimSpace(in.Body)
  if !validBody(in.Body,1000){fail(w,400,"invalid_comment");return}
  id,err:=newID();if err!=nil{fail(w,500,"internal_error");return}
@@ -132,11 +140,12 @@ func(h *handler) comments(w http.ResponseWriter,r *http.Request,actor string){
  // Detect concurrent post edits/deletion before returning the comment page.
  current,err:=h.store.Get(r.Context(),p.ID);if err!=nil{storeError(w,err);return}
  if current.Revision!=p.Revision{fail(w,409,"post_changed");return}
+ if p.CommunityID!=""{if _,ok=h.communityAccess(w,r,actor,p.CommunityID,"read");!ok{return}}
  httpkit.JSON(w,200,map[string]any{"items":list,"next_cursor":cursor})
 }
 func(h *handler) deleteComment(w http.ResponseWriter,r *http.Request,actor string){if err:=h.store.DeleteComment(r.Context(),r.PathValue("id"),r.PathValue("comment"),actor);err!=nil{storeError(w,err);return};w.WriteHeader(204)}
 func(h *handler) react(w http.ResponseWriter,r *http.Request,actor string){
- p,ok:=h.visible(w,r,actor);if !ok{return};var in struct{Kind string `json:"kind"`};if !read(w,r,&in){return}
+ p,ok:=h.visible(w,r,actor);if !ok{return};if p.CommunityID!=""{if _,ok=h.communityAccess(w,r,actor,p.CommunityID,"interact");!ok{return}};var in struct{Kind string `json:"kind"`};if !read(w,r,&in){return}
  switch in.Kind{case "like","love","haha","wow","sad","angry":default:fail(w,400,"invalid_reaction");return}
  if err:=h.store.React(r.Context(),p.ID,actor,in.Kind,p.Revision);err!=nil{storeError(w,err);return};w.WriteHeader(204)
 }

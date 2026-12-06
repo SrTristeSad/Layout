@@ -21,6 +21,7 @@ func(h *handler) setMedia(w http.ResponseWriter,r *http.Request,actor string){
  p,err:=h.store.Get(r.Context(),r.PathValue("id"))
  if err!=nil{storeError(w,err);return}
  if p.AuthorID!=actor{fail(w,404,"not_found");return}
+ if p.CommunityID!=""{if _,ok:=h.communityAccess(w,r,actor,p.CommunityID,"publish");!ok{return}}
  var in struct{IDs []string `json:"media_ids"`}
  if !read(w,r,&in){return}
  if in.IDs==nil||len(in.IDs)>10{fail(w,400,"invalid_media_ids");return}
@@ -46,5 +47,6 @@ func(h *handler) getMedia(w http.ResponseWriter,r *http.Request,actor string){
  latest,err:=h.store.Get(r.Context(),p.ID)
  if err!=nil{obj.Body.Close();storeError(w,err);return}
  if latest.Revision!=p.Revision{obj.Body.Close();fail(w,409,"post_changed");return}
+ if p.CommunityID!=""{if _,ok=h.communityAccess(w,r,actor,p.CommunityID,"read");!ok{obj.Body.Close();return}}
  mediaclient.Serve(w,r,obj)
 }

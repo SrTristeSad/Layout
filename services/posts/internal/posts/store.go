@@ -23,11 +23,15 @@ var feedMigration string
 //go:embed migrations/004_notification_outbox.sql
 var outboxMigration string
 
+//go:embed migrations/005_community_posts.sql
+var communityMigration string
+
 var ErrMissing=errors.New("not found")
 var ErrChanged=errors.New("post changed")
 type Post struct {
  ID string `json:"id"`
  AuthorID string `json:"author_id"`
+ CommunityID string `json:"community_id,omitempty"`
  Body string `json:"body"`
  Visibility string `json:"visibility"`
  MediaIDs []string `json:"media_ids"`
@@ -60,7 +64,7 @@ func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716451)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS posts_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- for i,sqlText:=range []string{migration,attachmentMigration,feedMigration,outboxMigration}{
+ for i,sqlText:=range []string{migration,attachmentMigration,feedMigration,outboxMigration,communityMigration}{
   version:=i+1
   var exists bool
   if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM posts_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
@@ -72,26 +76,26 @@ func(p Postgres) Migrate(ctx context.Context)error{
  return tx.Commit()
 }
 type scanner interface{Scan(...any)error}
-const postCols="id,author_id,body,visibility,revision,created_at,updated_at,media_ids"
+const postCols="id,author_id,body,visibility,revision,created_at,updated_at,media_ids,community_id"
 const commentCols="id,post_id,author_id,body,created_at"
 func missing(err error)error{if errors.Is(err,sql.ErrNoRows){return ErrMissing};return err}
-func scanPost(s scanner)(v Post,err error){err=s.Scan(&v.ID,&v.AuthorID,&v.Body,&v.Visibility,&v.Revision,&v.CreatedAt,&v.UpdatedAt,pq.Array(&v.MediaIDs));return v,missing(err)}
+func scanPost(s scanner)(v Post,err error){err=s.Scan(&v.ID,&v.AuthorID,&v.Body,&v.Visibility,&v.Revision,&v.CreatedAt,&v.UpdatedAt,pq.Array(&v.MediaIDs),&v.CommunityID);return v,missing(err)}
 func scanComment(s scanner)(v Comment,err error){err=s.Scan(&v.ID,&v.PostID,&v.AuthorID,&v.Body,&v.CreatedAt);return v,missing(err)}
 func(p Postgres) Create(ctx context.Context,v Post)(Post,error){
- return scanPost(p.DB.QueryRowContext(ctx,"INSERT INTO posts(id,author_id,body,visibility) VALUES($1,$2,$3,$4) RETURNING "+postCols,v.ID,v.AuthorID,v.Body,v.Visibility))
+ return scanPost(p.DB.QueryRowContext(ctx,"INSERT INTO posts(id,author_id,body,visibility,community_id) VALUES($1,$2,$3,$4,$5) RETURNING "+postCols,v.ID,v.AuthorID,v.Body,v.Visibility,v.CommunityID))
 }
 func(p Postgres) Get(ctx context.Context,id string)(Post,error){
  return scanPost(p.DB.QueryRowContext(ctx,"SELECT "+postCols+" FROM posts WHERE id=$1",id))
 }
 func(p Postgres) Update(ctx context.Context,v Post)(Post,error){
- return scanPost(p.DB.QueryRowContext(ctx,"UPDATE posts SET body=$3,visibility=$4,revision=revision+1,updated_at=clock_timestamp() WHERE id=$1 AND author_id=$2 RETURNING "+postCols,v.ID,v.AuthorID,v.Body,v.Visibility))
+ return scanPost(p.DB.QueryRowContext(ctx,"UPDATE posts SET body=$3,visibility=$4,revision=revision+1,updated_at=clock_timestamp() WHERE id=$1 AND author_id=$2 AND community_id='' RETURNING "+postCols,v.ID,v.AuthorID,v.Body,v.Visibility))
 }
 func affected(result sql.Result,err error)error{if err!=nil{return err};n,err:=result.RowsAffected();if err!=nil{return err};if n==0{return ErrMissing};return nil}
 func(p Postgres) Delete(ctx context.Context,id,actor string)error{
  return affected(p.DB.ExecContext(ctx,"DELETE FROM posts WHERE id=$1 AND author_id=$2",id,actor))
 }
 func(p Postgres) Own(ctx context.Context,actor,after string,limit int)([]Post,error){
- rows,err:=p.DB.QueryContext(ctx,"SELECT "+postCols+" FROM posts WHERE author_id=$1 AND id>$2 ORDER BY id LIMIT $3",actor,after,limit)
+ rows,err:=p.DB.QueryContext(ctx,"SELECT "+postCols+" FROM posts WHERE author_id=$1 AND community_id='' AND id>$2 ORDER BY id LIMIT $3",actor,after,limit)
  if err!=nil{return nil,err};defer rows.Close()
  out:=[]Post{};for rows.Next(){v,e:=scanPost(rows);if e!=nil{return nil,e};out=append(out,v)}
  return out,rows.Err()

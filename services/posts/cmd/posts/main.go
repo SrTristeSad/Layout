@@ -13,6 +13,7 @@ import (
  "github.com/SrTristeSad/Layout/packages/socialclient"
  "github.com/SrTristeSad/Layout/packages/mediaclient"
  "github.com/SrTristeSad/Layout/packages/serviceauth"
+ "github.com/SrTristeSad/Layout/packages/communityclient"
  "github.com/SrTristeSad/Layout/services/posts/internal/posts"
 )
 func main(){
@@ -33,5 +34,7 @@ func main(){
  if key:=os.Getenv("POSTS_MEDIA_KEY");key!=""{client,e:=mediaclient.New(httpkit.Env("MEDIA_URL","http://127.0.0.1:8085"),"posts",key);if e!=nil{log.Fatal("invalid Posts Media configuration")};media=client}
  keys,err:=serviceauth.Parse(os.Getenv("POSTS_SERVICE_KEYS"));if err!=nil{log.Fatal("invalid POSTS_SERVICE_KEYS")}
  if publisher!=nil{worker,stop:=context.WithCancel(context.Background());done:=make(chan struct{});go func(){defer close(done);notificationkit.Outbox{DB:db}.Run(worker,publisher)}();defer func(){stop();<-done}()}
- if err=httpkit.Serve(httpkit.Env("POSTS_ADDR","127.0.0.1:8084"),posts.NewWithServices(store,auth,social,media,keys));err!=nil{log.Fatal(err)}
+ var community posts.CommunityAccess
+ if key:=os.Getenv("POSTS_COMMUNITY_KEY");key!=""{client,e:=communityclient.New(httpkit.Env("COMMUNITY_URL","http://127.0.0.1:8089"),key);if e!=nil{log.Fatal("invalid Posts Community configuration")};community=client}
+ if err=httpkit.Serve(httpkit.Env("POSTS_ADDR","127.0.0.1:8084"),posts.NewWithCommunity(store,auth,social,media,keys,community));err!=nil{log.Fatal(err)}
 }

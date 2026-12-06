@@ -13,7 +13,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Resource-scoped image attachments for Posts and Users, with authenticated Media access and optional Users block filtering.
 - Chat: independent PostgreSQL database, one-to-one conversations, ordered and idempotent text messages, participant-only history, read watermarks, resumable WebSocket streams, conversation-scoped presence/typing, bounded local wakeups and social block checks.
 - Notifications: independent inbox, preferences, scoped idempotent event ingestion and durable Chat, Posts and Social outbox delivery, bilateral block filtering.
-- Community: groups and pages with dedicated PostgreSQL database, public/private membership, pending requests and transactional role checks.
+- Community: groups and pages with dedicated PostgreSQL database, public/private membership, pending requests and transactional role checks, bans and resource-scoped publishing through Posts.
 - Independent native executables and direct local execution.
 
 ## Planned

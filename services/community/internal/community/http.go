@@ -20,6 +20,7 @@ import (
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
 )
 type Auth interface{Introspect(context.Context,string)(identityclient.Principal,error)}
 type handler struct{store Store;auth Auth;limit,creates *ratelimit.Limiter;slots chan struct{}}
@@ -42,7 +43,8 @@ func(h *handler) protected(fn action)http.HandlerFunc{return func(w http.Respons
  for _,key:=range []string{"id","member"}{if v:=r.PathValue(key);v!=""&&!idPattern.MatchString(v){fail(w,404,"community_not_found");return}}
  fn(w,r,a.AccountID)
 }}
-func New(store Store,auth Auth)http.Handler{
+func New(store Store,auth Auth)http.Handler{return NewWithServices(store,auth,nil)}
+func NewWithServices(store Store,auth Auth,keys *serviceauth.Keyring)http.Handler{
  h:=&handler{store:store,auth:auth,limit:ratelimit.New(60,time.Minute,10000),creates:ratelimit.New(5,time.Hour,10000),slots:make(chan struct{},32)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"community","status":"ok"})})
@@ -54,6 +56,8 @@ func New(store Store,auth Auth)http.Handler{
  "GET /communities/{id}/members":h.members,"GET /communities/{id}/requests":h.requests,
  "PUT /communities/{id}/members/{member}":h.change,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(fn))}
+ registerAccess(mux,store,keys)
+ mux.HandleFunc("GET /internal/v1/communities/{id}/bans",h.protected(h.bans))
  return mux
 }
 func decode(w http.ResponseWriter,r *http.Request,out any)bool{
@@ -122,6 +126,6 @@ func(h *handler) memberList(w http.ResponseWriter,r *http.Request,actor string,p
 }
 func(h *handler) change(w http.ResponseWriter,r *http.Request,actor string){
  var in struct{Action string `json:"action"`};if !decode(w,r,&in){return}
- switch in.Action{case "approve","reject","remove","admin","moderator","member":default:fail(w,400,"invalid_action");return}
+ switch in.Action{case "approve","reject","remove","admin","moderator","member","ban","unban":default:fail(w,400,"invalid_action");return}
  if err:=h.store.Change(r.Context(),r.PathValue("id"),actor,r.PathValue("member"),in.Action);err!=nil{storeError(w,err);return};w.WriteHeader(204)
 }

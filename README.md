@@ -93,3 +93,5 @@ The Notification Service (8088) owns the recipient inbox, read state and prefere
 Posts and Social now also publish durable notification events. Notifications requires `NOTIFICATIONS_SOCIAL_KEY` for bilateral block filtering; see [Notification API](docs/notifications-api.md#posts-and-social-integration).
 
 The Community Service (8089) provides groups and pages, membership approval and community roles. See [Community API](docs/community-api.md) for native setup and current boundaries.
+
+Community posts and timelines, bans and page publishing permissions are integrated with Posts; configure `COMMUNITY_SERVICE_KEYS` and `POSTS_COMMUNITY_KEY` as described in [Community API](docs/community-api.md#community-publishing-and-bans).
