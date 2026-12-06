@@ -3,7 +3,7 @@
 Decision: microservices from inception, in a monorepo. Each service has its own executable, runtime configuration, internal code and future data ownership. Shared packages contain infrastructure utilities only, not domain logic.
 
 ## Implemented
-- Gateway: public HTTP routes and explicit reverse proxy routes to identity, users, social, posts and media.
+- Gateway: public HTTP routes and explicit reverse proxy routes to identity, users, social, posts, media, feed and chat.
 - Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP, and RBAC with a local first-admin bootstrap and role-change audit, plus optional TOTP MFA with encrypted secrets and single-use recovery codes.
 - Internal session introspection authenticated by per-service credentials, with a reusable Identity client and no direct cross-service database access.
 - Users: separate PostgreSQL database, authenticated profile creation/update, username lookup, visibility and prefix search; uses Identity introspection.
@@ -11,6 +11,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Posts: text posts, flat comments, reactions, owner-only edits/deletion and visibility checks using Social; dedicated PostgreSQL database.
 - Media: private authenticated JPEG/PNG storage, image sanitization, on-demand image variants, read-time SHA-256 integrity verification, owner quotas, local storage adapter and separate metadata database.
 - Resource-scoped image attachments for Posts and Users, with authenticated Media access and optional Users block filtering.
+- Chat: independent PostgreSQL database, one-to-one conversations, ordered and idempotent text messages, participant-only history, read watermarks and social block checks.
 - Independent native executables and direct local execution.
 
 ## Planned
@@ -23,6 +24,6 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Advanced service authentication (mTLS, credential rotation), server-side TLS, distributed rate limits, observability, further migrations and automated deployment remain pending.
 
 ## Current boundary
-All six processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
+All eight processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
 
 Feed: independent stateless fan-out-on-read timeline, with chronological cursor pagination and current graph checks. Posts and Social remain data owners; no new database is needed for this first version. See feed-api.md for graph limits and deployment.

@@ -36,6 +36,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_posts_test OWNER layout_posts_test;"
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE layout_media_test LOGIN PASSWORD 'layout_media_ci_only';"
           sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_media_test OWNER layout_media_test;"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE layout_chat_test LOGIN PASSWORD 'layout_chat_ci_only';"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE layout_chat_test OWNER layout_chat_test;"
       - name: PostgreSQL integration tests
         env:
           IDENTITY_TEST_DATABASE_URL: postgres://layout_test:layout_ci_only@127.0.0.1:5432/layout_test?sslmode=disable
@@ -43,4 +45,5 @@ jobs:
           SOCIAL_TEST_DATABASE_URL: postgres://layout_social_test:layout_social_ci_only@127.0.0.1:5432/layout_social_test?sslmode=disable
           POSTS_TEST_DATABASE_URL: postgres://layout_posts_test:layout_posts_ci_only@127.0.0.1:5432/layout_posts_test?sslmode=disable
           MEDIA_TEST_DATABASE_URL: postgres://layout_media_test:layout_media_ci_only@127.0.0.1:5432/layout_media_test?sslmode=disable
-        run: go test -race -count=1 -v ./services/identity/internal/identity ./services/users/internal/users ./services/social/internal/social ./services/posts/internal/posts ./services/media/internal/media
+          CHAT_TEST_DATABASE_URL: postgres://layout_chat_test:layout_chat_ci_only@127.0.0.1:5432/layout_chat_test?sslmode=disable
+        run: go test -race -count=1 -v ./services/identity/internal/identity ./services/users/internal/users ./services/social/internal/social ./services/posts/internal/posts ./services/media/internal/media ./services/chat/internal/chat

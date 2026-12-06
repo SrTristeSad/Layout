@@ -24,9 +24,9 @@ func(p Postgres) Check(ctx context.Context,viewer string,targets []string)(map[s
  return result,rows.Err()
 }
 func registerAccess(mux *http.ServeMux,store Store,keys *serviceauth.Keyring){
- limiter:=ratelimit.New(2400,time.Minute,2)
+ limiter:=ratelimit.New(2400,time.Minute,3)
  mux.HandleFunc("POST /internal/v1/access/check",func(w http.ResponseWriter,r *http.Request){
-  name,ok:=keys.Authenticate(r);if !ok||(name!="posts"&&name!="users"){fail(w,403,"service_forbidden");return}
+  name,ok:=keys.Authenticate(r);if !ok||(name!="posts"&&name!="users"&&name!="chat"){fail(w,403,"service_forbidden");return}
   if ok,_:=limiter.Allow(name,time.Now());!ok{fail(w,429,"rate_limited");return}
   media,_,err:=mime.ParseMediaType(r.Header.Get("Content-Type"));if err!=nil||media!="application/json"{fail(w,415,"json_required");return}
   r.Body=http.MaxBytesReader(w,r.Body,8192)

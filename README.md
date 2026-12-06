@@ -81,3 +81,5 @@ The Media Service (port 8085) provides owner-only JPEG/PNG uploads and downloads
 Images can be attached to posts and profiles using separate service credentials. See [Media attachments](docs/attachments.md) for setup, access checks and file lifecycle limits.
 
 The stateless Feed Service (port 8086) combines Social and Posts reads into a chronological authenticated timeline. See [Feed API](docs/feed-api.md) for the three service keys and native startup. No separate database is needed yet.
+
+The Chat Service (port 8087) provides one-to-one text messaging with its own PostgreSQL database. Configure `CHAT_DATABASE_URL`, `CHAT_IDENTITY_KEY` and `CHAT_SOCIAL_KEY`. See [Chat API](docs/chat-api.md) for native startup, privacy and delivery boundaries.
