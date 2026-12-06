@@ -75,3 +75,5 @@ The User Service (port 8082) provides authenticated profile creation, editing, l
 The Social Service (port 8083) owns follows, friendships and blocks. Configure `SOCIAL_DATABASE_URL`, `SOCIAL_IDENTITY_KEY` and Identity's `IDENTITY_SERVICE_KEYS`, then run `go run ./services/social/cmd/social`. See [Social API](docs/social-api.md) for the privacy and blocking boundaries.
 
 The Post Service (port 8084) owns text posts, comments and reactions. Configure its own database and credentials for Identity and Social. See [Posts API](docs/posts-api.md) for native setup and privacy boundaries.
+
+The Media Service (port 8085) provides owner-only JPEG/PNG uploads and downloads with local storage and its own PostgreSQL database. Configure `MEDIA_DATABASE_URL`, `MEDIA_IDENTITY_KEY`, Identity's service keyring and `MEDIA_STORAGE_DIR` outside the repository. See [Media API](docs/media-api.md).

@@ -3,3 +3,6 @@
 !.env.example
 /bin/
 *.exe
+
+# Local media data (configure storage outside the repository)
+/media-data/

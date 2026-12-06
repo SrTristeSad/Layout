@@ -3,12 +3,13 @@
 Decision: microservices from inception, in a monorepo. Each service has its own executable, runtime configuration, internal code and future data ownership. Shared packages contain infrastructure utilities only, not domain logic.
 
 ## Implemented
-- Gateway: public HTTP routes and explicit reverse proxy routes to identity, users, social and posts.
+- Gateway: public HTTP routes and explicit reverse proxy routes to identity, users, social, posts and media.
 - Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP, and RBAC with a local first-admin bootstrap and role-change audit, plus optional TOTP MFA with encrypted secrets and single-use recovery codes.
 - Internal session introspection authenticated by per-service credentials, with a reusable Identity client and no direct cross-service database access.
 - Users: separate PostgreSQL database, authenticated profile creation/update, username lookup, visibility and prefix search; uses Identity introspection.
 - Social: independent relationship graph, follow/unfollow, friendship requests, blocks, connection lists and counts; uses authenticated Identity account lookup.
 - Posts: text posts, flat comments, reactions, owner-only edits/deletion and visibility checks using Social; dedicated PostgreSQL database.
+- Media: private authenticated JPEG/PNG storage, image sanitization, owner quotas, local storage adapter and separate metadata database.
 - Independent native executables and direct local execution.
 
 ## Planned
@@ -21,4 +22,4 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Advanced service authentication (mTLS, credential rotation), server-side TLS, distributed rate limits, observability, further migrations and automated deployment remain pending.
 
 ## Current boundary
-All five processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
+All six processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
