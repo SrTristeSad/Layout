@@ -59,5 +59,6 @@ Keep all internal endpoints private; TLS is required away from loopback.
 Detaching an image or deleting a post does not delete the uploaded file, because
 the same owner may reuse it in another resource. Deleting the file from Media
 makes all existing references inaccessible (404); references may remain until
-the owner edits the resource. Automatic reference reconciliation, thumbnails,
-resizing, video/audio and orphan cleanup remain pending.
+the owner edits the resource. Automatic reference reconciliation, video/audio and orphan cleanup remain pending. Image variants are generated on demand; see media-api.md.
+
+Append `?variant=thumb`, `?variant=medium`, `?variant=large` or `?variant=original` to any attachment download. All existing authorization rules apply. Invalid variants return 400.

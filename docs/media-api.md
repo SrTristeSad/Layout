@@ -63,3 +63,18 @@ atomic transaction: crashes, ambiguous commits or cleanup errors may leave
 orphan files. Offline reconciliation, aggregate quotas, integrity scrubbing,
 malware scanning, shared storage, streaming media processing, full attachment lifecycle reconciliation remain pending. See [attachments](attachments.md) for resource-scoped access. Do not
 expose this development stack publicly.
+
+## Image variants and read integrity
+
+Append ?variant=thumb, medium, large or original to any image download URL
+(owner, post attachment, avatar or cover). Original remains the default.
+The longest side is bounded to 256, 768 or 1600 pixels respectively; aspect
+ratio is preserved and small images are not enlarged. Resizing uses a box
+average, JPEG quality 82 or PNG preserving alpha. Variants are generated
+on demand, not persisted or cached; no extra database or storage quota is
+needed. They share the two-slot processing budget with uploads; 429 means
+busy at the Media service (attachment proxies may return 503). Every download
+including HEAD reads a bounded snapshot of the stored image and verifies
+its size and SHA-256 before serving or resizing. Integrity failure returns
+503; the original is not changed or repaired. This is read-time integrity
+verification, not scheduled disk scrubbing. Monitor disk and CPU usage.

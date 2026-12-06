@@ -17,6 +17,7 @@ import (
 type Social interface{Check(context.Context,string,[]string)(map[string]socialclient.Relation,error)}
 type attachmentStore interface{SetMedia(context.Context,string,string,string)(Profile,error)}
 func mediaError(w http.ResponseWriter,err error){
+ if errors.Is(err,mediaclient.ErrVariant){fail(w,400,"invalid_variant");return}
  if errors.Is(err,mediaclient.ErrMissing){fail(w,404,"media_not_found");return}
  fail(w,503,"media_unavailable")
 }
@@ -50,7 +51,7 @@ func(h *handler) getMedia(w http.ResponseWriter,r *http.Request,a identityclient
  id:=p.AvatarID;if kind=="cover"{id=p.CoverID}
  if id==""{fail(w,404,"media_not_found");return}
  if h.media==nil{fail(w,503,"media_unavailable");return}
- obj,err:=h.media.Open(r.Context(),p.AccountID,id);if err!=nil{mediaError(w,err);return}
+ obj,err:=mediaclient.OpenRequested(r.Context(),h.media,p.AccountID,id,r.URL.RawQuery);if err!=nil{mediaError(w,err);return}
  latest,err:=h.store.Visible(r.Context(),a.AccountID,username)
  if err!=nil{obj.Body.Close();output(w,latest,err,200);return}
  if latest.AccountID!=p.AccountID||latest.Visibility!=p.Visibility||latest.AvatarID!=p.AvatarID||latest.CoverID!=p.CoverID{obj.Body.Close();fail(w,409,"profile_changed");return}

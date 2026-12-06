@@ -13,6 +13,7 @@ import (
 
 type attachmentStore interface{SetMedia(context.Context,string,string,[]string)(Post,error)}
 func mediaError(w http.ResponseWriter,err error){
+ if errors.Is(err,mediaclient.ErrVariant){fail(w,400,"invalid_variant");return}
  if errors.Is(err,mediaclient.ErrMissing){fail(w,404,"media_not_found");return}
  fail(w,503,"media_unavailable")
 }
@@ -40,7 +41,7 @@ func(h *handler) getMedia(w http.ResponseWriter,r *http.Request,actor string){
  id:=r.PathValue("media")
  if !slices.Contains(p.MediaIDs,id){fail(w,404,"not_found");return}
  if h.media==nil{fail(w,503,"media_unavailable");return}
- obj,err:=h.media.Open(r.Context(),p.AuthorID,id);if err!=nil{mediaError(w,err);return}
+ obj,err:=mediaclient.OpenRequested(r.Context(),h.media,p.AuthorID,id,r.URL.RawQuery);if err!=nil{mediaError(w,err);return}
  // Recheck the post revision after opening the object, before sending bytes.
  latest,err:=h.store.Get(r.Context(),p.ID)
  if err!=nil{obj.Body.Close();storeError(w,err);return}

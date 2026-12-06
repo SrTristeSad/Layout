@@ -1,6 +1,7 @@
 package media
 
 import (
+ "bytes"
  "context"
  "crypto/rand"
  "encoding/hex"
@@ -14,6 +15,7 @@ import (
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
+ "github.com/SrTristeSad/Layout/packages/mediaclient"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
  "github.com/SrTristeSad/Layout/packages/serviceauth"
 )
@@ -87,8 +89,15 @@ func(h *handler) metadata(w http.ResponseWriter,r *http.Request,owner string){
 func(h *handler) content(w http.ResponseWriter,r *http.Request,owner string){
  f,err:=h.store.Get(r.Context(),owner,r.PathValue("id"));if err!=nil{storeError(w,err);return}
  obj,err:=h.storage.Open(r.Context(),f.ID);if err!=nil{fail(w,503,"storage_unavailable");return};defer obj.Close()
- if size,err:=obj.Seek(0,io.SeekEnd);err!=nil||size!=f.Size{fail(w,503,"storage_unavailable");return}
- if _,err=obj.Seek(0,io.SeekStart);err!=nil{fail(w,503,"storage_unavailable");return}
+ variant,err:=mediaclient.Variant(r.URL.RawQuery)
+ if err!=nil{fail(w,400,"invalid_variant");return}
+ // Share the same memory/CPU budget as upload processing.
+ select{case h.slots<-struct{}{}:defer func(){<-h.slots}();default:w.Header().Set("Retry-After","1");fail(w,429,"busy");return}
+ data,err:=verifiedBytes(obj,f)
+ if err!=nil{log.Print("media integrity check failed");fail(w,503,"media_integrity_failed");return}
+ max:=mediaclient.VariantMax(variant)
+ data,err=resize(r.Context(),data,f,max)
+ if err!=nil{fail(w,503,"image_processing_failed");return}
  w.Header().Set("Content-Type",f.ContentType);w.Header().Set("Content-Disposition","attachment")
  w.Header().Set("Cache-Control","private, no-store");w.Header().Set("X-Content-Type-Options","nosniff")
  w.Header().Set("Content-Security-Policy","default-src 'none'; sandbox")
@@ -96,7 +105,7 @@ func(h *handler) content(w http.ResponseWriter,r *http.Request,owner string){
  // Limit download to one range to avoid multipart range amplification.
  if len(r.Header.Values("Range"))>1{w.WriteHeader(416);return}
  for _,v:=range r.Header.Values("Range"){for _,c:=range v{if c==','{w.WriteHeader(416);return}}}
- http.ServeContent(w,r,f.ID,f.CreatedAt,obj)
+ http.ServeContent(w,r,f.ID,time.Time{},bytes.NewReader(data))
 }
 func(h *handler) delete(w http.ResponseWriter,r *http.Request,owner string){
  id:=r.PathValue("id")
