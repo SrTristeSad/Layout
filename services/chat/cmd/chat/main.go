@@ -21,5 +21,6 @@ func main(){
  store:=chat.Postgres{DB:db}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel()
  if err!=nil{log.Fatal("chat migration failed")}
- if err=httpkit.Serve(httpkit.Env("CHAT_ADDR","127.0.0.1:8087"),chat.New(store,identity,social));err!=nil{log.Fatal(err)}
+ origins,err:=chat.ParseOrigins(os.Getenv("CHAT_WS_ORIGINS"));if err!=nil{log.Fatal("invalid CHAT_WS_ORIGINS")}
+ if err=httpkit.Serve(httpkit.Env("CHAT_ADDR","127.0.0.1:8087"),chat.NewWithOrigins(store,identity,social,origins));err!=nil{log.Fatal(err)}
 }

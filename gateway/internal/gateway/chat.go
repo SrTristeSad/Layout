@@ -24,7 +24,7 @@ func registerChat(mux *http.ServeMux,origin string,transport http.RoundTripper)e
   },ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){httpkit.JSON(w,502,map[string]string{"error":"chat_unavailable"})}}
  }
  limiter:=ratelimit.New(180,time.Minute,10000)
- for _,pattern:=range []string{"GET /status","POST /conversations","GET /conversations","GET /conversations/{id}","POST /conversations/{id}/messages","GET /conversations/{id}/messages","PUT /conversations/{id}/read"}{
+ for _,pattern:=range []string{"GET /status","POST /conversations","GET /conversations","GET /conversations/{id}","POST /conversations/{id}/messages","GET /conversations/{id}/messages","PUT /conversations/{id}/read","GET /conversations/{id}/sync","GET /conversations/{id}/stream"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /api/v1/chat"+path,func(w http.ResponseWriter,r *http.Request){
    if proxy==nil{httpkit.JSON(w,503,map[string]string{"error":"chat_unavailable"});return}

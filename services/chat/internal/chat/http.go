@@ -27,7 +27,7 @@ type Identity interface{
  AccountExists(context.Context,string)(bool,error)
 }
 type Social interface{Check(context.Context,string,[]string)(map[string]socialclient.Relation,error)}
-type handler struct{store Store;identity Identity;social Social;limit,sends *ratelimit.Limiter;slots chan struct{}}
+type handler struct{store Store;identity Identity;social Social;limit,sends *ratelimit.Limiter;slots chan struct{};sockets *socketPool}
 var idPattern=regexp.MustCompile("^[0-9a-f]{32}$")
 func newID()(string,error){var b [16]byte;_,err:=rand.Read(b[:]);return hex.EncodeToString(b[:]),err}
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
@@ -56,8 +56,9 @@ func(h *handler) protected(next action)http.HandlerFunc{
   next(w,r,a.AccountID)
  }
 }
-func New(store Store,identity Identity,social Social)http.Handler{
- h:=&handler{store:store,identity:identity,social:social,limit:ratelimit.New(120,time.Minute,10000),sends:ratelimit.New(30,time.Minute,10000),slots:make(chan struct{},32)}
+func New(store Store,identity Identity,social Social)http.Handler{return NewWithOrigins(store,identity,social,nil)}
+func NewWithOrigins(store Store,identity Identity,social Social,origins []string)http.Handler{
+ h:=&handler{store:store,identity:identity,social:social,limit:ratelimit.New(120,time.Minute,10000),sends:ratelimit.New(30,time.Minute,10000),slots:make(chan struct{},32),sockets:newSocketPool(origins)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"chat","status":"ok"})})
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,map[string]string{"service":"chat","status":"ok"})})
@@ -66,8 +67,9 @@ func New(store Store,identity Identity,social Social)http.Handler{
   "GET /conversations/{id}":h.get,
   "POST /conversations/{id}/messages":h.send,
   "GET /conversations/{id}/messages":h.history,
-  "PUT /conversations/{id}/read":h.readPosition,
+  "PUT /conversations/{id}/read":h.readPosition,"GET /conversations/{id}/sync":h.syncMessages,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(fn))}
+ mux.HandleFunc("GET /internal/v1/conversations/{id}/stream",h.socket)
  return mux
 }
 func decode(w http.ResponseWriter,r *http.Request,out any)bool{

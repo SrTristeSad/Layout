@@ -41,5 +41,9 @@ func TestPostgresChat(t *testing.T){
  if _,err=p.Read(ctx,v.ID,b,3);err!=nil{t.Fatal(err)}
  if _,err=p.Read(ctx,v.ID,b,1);err!=nil{t.Fatal(err)}
  v,err=p.Get(ctx,v.ID,a);if err!=nil||v.LastSeq!=3||v.PeerReadSeq!=3||v.ReadSeq!=0{t.Fatal(v,err)}
+ syncPage,err:=p.Sync(ctx,v.ID,a,0,2);if err!=nil||len(syncPage.Items)!=2||syncPage.Items[0].Seq!=1||syncPage.NextSeq!=2||!syncPage.HasMore{t.Fatal("sync first",syncPage,err)}
+ syncPage,err=p.Sync(ctx,v.ID,a,2,2);if err!=nil||len(syncPage.Items)!=1||syncPage.NextSeq!=3||syncPage.HasMore{t.Fatal("sync next",syncPage,err)}
+ if _,err=p.Sync(ctx,v.ID,c,0,2);!errors.Is(err,ErrMissing){t.Fatal("outsider sync",err)}
+ if _,err=p.Sync(ctx,v.ID,a,4,2);!errors.Is(err,ErrRead){t.Fatal("future sync",err)}
  items,err:=p.List(ctx,c,"",10);if err!=nil||len(items)!=0{t.Fatal(items,err)}
 }

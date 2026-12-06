@@ -83,3 +83,5 @@ Images can be attached to posts and profiles using separate service credentials.
 The stateless Feed Service (port 8086) combines Social and Posts reads into a chronological authenticated timeline. See [Feed API](docs/feed-api.md) for the three service keys and native startup. No separate database is needed yet.
 
 The Chat Service (port 8087) provides one-to-one text messaging with its own PostgreSQL database. Configure `CHAT_DATABASE_URL`, `CHAT_IDENTITY_KEY` and `CHAT_SOCIAL_KEY`. See [Chat API](docs/chat-api.md) for native startup, privacy and delivery boundaries.
+
+Chat supports resumable conversation WebSocket streams and ascending REST synchronization. See [Chat API](docs/chat-api.md#realtime-conversation-stream); set `CHAT_WS_ORIGINS` for browser origins.

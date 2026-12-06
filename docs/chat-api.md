@@ -62,9 +62,50 @@ remain private. IDENTITY_URL and SOCIAL_URL default to ports 8081 and 8083.
     go run ./services/chat/cmd/chat
 
 CHAT_ADDR defaults to 127.0.0.1:8087 and Gateway CHAT_URL to
-http://127.0.0.1:8087. No Docker. This initial version uses REST polling.
-WebSocket, presence, typing, group chats, notifications, attachments,
+http://127.0.0.1:8087. No Docker. REST writes and WebSocket synchronization are supported (see below).
+Presence, typing, group chats, notifications, attachments,
 message deletion, spam controls beyond local throttling, account deletion
 coordination, database encryption and end-to-end encryption are pending.
 Messages are stored as ordinary text in the database; protect backups and
 restrict database access. TLS for remote transport is required.
+
+## Realtime conversation stream
+
+GET /api/v1/chat/conversations/{id}/sync?after=0&limit=50 returns an
+ascending page from the database with conversation, items, next_seq and
+has_more. Use the last durably processed sequence as after; 0 means from
+the beginning. Participants can recover old history even after a block.
+
+WebSocket: ws://127.0.0.1:8080/api/v1/chat/conversations/{id}/stream.
+For remote deployments use WSS. No query parameters or token in the URL.
+Within five seconds of upgrade, send exactly one text JSON frame:
+
+    {"authorization":"Bearer TOKEN","after":0}
+
+The server validates the token, participant membership and bilateral blocks.
+It sends {"type":"sync","page":{...}} with the same schema as REST sync.
+The first frame also provides the current read watermarks even if there are
+no new messages. Subsequent frames contain new messages or receipt updates.
+If has_more is true, additional pages are sent on subsequent polls. Send
+messages and read acknowledgments through the existing REST endpoints.
+No additional application frames are accepted. WebSocket ping/pong is used
+for liveness. Clients must handle server ping, reconnect with exponential
+backoff and jitter, and persist the last processed sequence. Duplicate
+events across reconnections are possible; deduplicate by conversation and seq.
+
+The server reads committed messages every three seconds, including messages
+written by another Chat instance; this is bounded database polling, not
+instantaneous event-bus push. Each poll revalidates the session, membership
+and block status. Revocation or blocking closes the stream on the next
+check, subject to normal distributed race/latency. A policy violation uses
+close 1008; capacity or temporary Social failure may use 1013. Streams end
+after 30 minutes and must reconnect. Maximum 24 sockets per process,
+3 per authenticated account per process, 10 authenticated attempts per
+minute/account. Gateway's ordinary peer rate limit also applies to upgrades.
+No compression; authentication frame limited to 4096 bytes. Native clients
+may omit Origin; browser clients need explicit allowed origins in the
+comma-separated CHAT_WS_ORIGINS setting (exact origins, no trailing slash,
+e.g. http://127.0.0.1:3000). No cookies or URL tokens accepted. Do not expose
+the development listener publicly. The process exit closes hijacked sockets;
+graceful draining, distributed connection quotas, typing and presence remain
+pending. Reconnect is implemented in the protocol, not an automatic client.
