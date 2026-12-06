@@ -19,7 +19,6 @@ import (
  "github.com/SrTristeSad/Layout/packages/identityclient"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
  "github.com/SrTristeSad/Layout/packages/mediaclient"
- "github.com/SrTristeSad/Layout/packages/socialclient"
 )
 
 type Authenticator interface {
