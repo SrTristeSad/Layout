@@ -59,3 +59,5 @@ the introspection capability; there is no per-service permission catalog.
 Key rotation requires coordinated configuration and restart. Distributed
 limits, automatic rotation, service-to-service audit and workload identity
 remain pending.
+
+The Social Service also has access to `GET /internal/v1/accounts/{id}/exists` using its own service credential. The route returns 204 for an existing account or 404 for an absent account, without exposing account attributes. Other services are denied. The Gateway does not expose this endpoint.

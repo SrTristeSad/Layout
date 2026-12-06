@@ -15,7 +15,8 @@ import (
 )
 
 func New(identityURL string) (http.Handler,error) {return NewWithUsers(identityURL,"")}
-func NewWithUsers(identityURL,usersURL string) (http.Handler,error) {
+func NewWithUsers(identityURL,usersURL string) (http.Handler,error) {return NewWithSocial(identityURL,usersURL,"")}
+func NewWithSocial(identityURL,usersURL,socialURL string) (http.Handler,error) {
  target,err := url.Parse(identityURL)
  if err != nil || target == nil || target.Hostname()=="" || (target.Scheme!="http" && target.Scheme!="https") || target.User!=nil || (target.Path!="" && target.Path!="/") || target.RawQuery!="" || target.Fragment!="" {
   return nil,fmt.Errorf("invalid IDENTITY_URL: expected HTTP(S) origin")
@@ -68,6 +69,7 @@ func NewWithUsers(identityURL,usersURL string) (http.Handler,error) {
   })
  }
  if err:=registerUsers(mux,usersURL,transport);err!=nil{return nil,err}
+ if err:=registerSocial(mux,socialURL,transport);err!=nil{return nil,err}
  return mux,nil
 }
 
