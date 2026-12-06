@@ -4,16 +4,29 @@ Independent, API-first social networking platform built as independently deploya
 
 ## Local development
 
-Requires Go 1.22+ or Docker Compose.
+Requires Go 1.22+. No container runtime is required.
 
-Start the two processes in separate terminals:
+Start Identity first in one terminal:
 
 ```sh
 go run ./services/identity/cmd/identity
+```
+
+Start Gateway in another terminal:
+
+```sh
 go run ./gateway/cmd/gateway
 ```
 
-Or run `docker compose up --build`. Only the gateway is exposed on host loopback in Compose.
+Both services bind to loopback by default. To build standalone binaries on Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force bin | Out-Null
+go build -o bin/identity.exe ./services/identity/cmd/identity
+go build -o bin/gateway.exe ./gateway/cmd/gateway
+```
+
+Run `./bin/identity.exe` and `./bin/gateway.exe` in separate terminals. On Linux, use the same build commands without the `.exe` suffix. Stop services with Ctrl+C.
 
 ```sh
 curl http://127.0.0.1:8080/healthz
@@ -27,7 +40,7 @@ Identity: IDENTITY_ADDR (default 127.0.0.1:8081).
 
 ## Architecture
 
-Clients -> gateway -> identity service. Services run as separate processes and containers. See docs/architecture.md.
+Clients -> gateway -> identity service. Services run as separate native processes. See docs/architecture.md.
 
 Authentication, persistence, gRPC and event transport are not yet implemented. Do not deploy publicly.
 

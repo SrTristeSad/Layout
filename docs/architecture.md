@@ -5,7 +5,7 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 ## Implemented
 - Gateway: public HTTP routes and an explicit reverse proxy route to identity.
 - Identity: internal health/status endpoints, no authentication yet.
-- Independent container images and local Compose deployment.
+- Independent native executables and direct local execution.
 
 ## Planned
 - Identity owns credentials, sessions and authentication.
@@ -17,4 +17,4 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Service authentication, TLS, rate limits, observability, migrations and automated deployment remain pending.
 
 ## Current boundary
-Only the gateway is published on loopback by Compose. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
+Both services listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
