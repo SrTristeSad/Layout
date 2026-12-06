@@ -15,9 +15,9 @@ func(p Postgres) AccountExists(ctx context.Context,id string)(exists bool,err er
  err=p.DB.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM accounts WHERE id=$1 AND NOT suspended)",id).Scan(&exists);return
 }
 func registerSocialLookup(mux *http.ServeMux,store Store,keys *serviceauth.Keyring){
- limit:=ratelimit.New(1200,time.Minute,2)
+ limit:=ratelimit.New(1200,time.Minute,3)
  mux.HandleFunc("GET /internal/v1/accounts/{id}/exists",func(w http.ResponseWriter,r *http.Request){
-  name,ok:=keys.Authenticate(r);if !ok||(name!="social"&&name!="chat"){fail(w,403,"service_forbidden");return}
+  name,ok:=keys.Authenticate(r);if !ok||(name!="social"&&name!="chat"&&name!="moderation"){fail(w,403,"service_forbidden");return}
   if allowed,retry:=limit.Allow(name,time.Now());!allowed{w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10));fail(w,429,"rate_limited");return}
   id:=r.PathValue("id");raw,err:=hex.DecodeString(id)
   if err!=nil||len(raw)!=16||hex.EncodeToString(raw)!=id{fail(w,400,"invalid_account");return}

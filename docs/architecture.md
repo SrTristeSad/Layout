@@ -3,7 +3,7 @@
 Decision: microservices from inception, in a monorepo. Each service has its own executable, runtime configuration, internal code and future data ownership. Shared packages contain infrastructure utilities only, not domain logic.
 
 ## Implemented
-- Gateway: public HTTP routes and explicit reverse proxy routes to identity, users, social, posts, media, feed, chat, notifications and community.
+- Gateway: public HTTP routes and explicit reverse proxy routes to identity, users, social, posts, media, feed, chat, notifications, community, admin and moderation.
 - Identity: PostgreSQL-backed credentials, registration, login, opaque sessions, current account, logout, logout-all, expired session cleanup and process-local login throttling, email verification and password recovery via TLS SMTP, and RBAC with a local first-admin bootstrap and role-change audit, plus optional TOTP MFA with encrypted secrets and single-use recovery codes.
 - Internal session introspection authenticated by per-service credentials, with a reusable Identity client and no direct cross-service database access.
 - Users: separate PostgreSQL database, authenticated profile creation/update, username lookup, visibility and prefix search; uses Identity introspection.
@@ -26,8 +26,10 @@ Decision: microservices from inception, in a monorepo. Each service has its own 
 - Advanced service authentication (mTLS, credential rotation), server-side TLS, distributed rate limits, observability, further migrations and automated deployment remain pending.
 
 ## Current boundary
-All ten processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
+All twelve processes listen on loopback by default; Identity must remain on a private interface in deployments. The status endpoint is intentionally unauthenticated; do not expose the development stack publicly. Gateway liveness is not downstream readiness.
 
 Feed: independent stateless fan-out-on-read timeline, with chronological cursor pagination and current graph checks. Posts and Social remain data owners; no new database is needed for this first version. See feed-api.md for graph limits and deployment.
 
 Administration: independent HTTP process for account administration; account state and transactional status audit remain authoritative in Identity. Administration owns global configuration and settings audit in layout_admin; Gateway enforces a short-lived configuration snapshot. Account status and account statistics remain in Identity.
+
+Moderation: separate case database, account/post reports, authenticated staff review, warning decisions, independent appeal reviewer and transactional case audit. Enforcement of external sanctions is pending.

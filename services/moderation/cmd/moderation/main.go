@@ -1,0 +1,22 @@
+package main
+
+import (
+ "context"
+ "database/sql"
+ "log"
+ "os"
+ "time"
+ "github.com/SrTristeSad/Layout/packages/httpkit"
+ "github.com/SrTristeSad/Layout/packages/identityclient"
+ "github.com/SrTristeSad/Layout/services/moderation/internal/moderation"
+)
+func main(){
+ dsn:=os.Getenv("MODERATION_DATABASE_URL");if dsn==""{log.Fatal("MODERATION_DATABASE_URL is required")}
+ auth,err:=identityclient.New(httpkit.Env("IDENTITY_URL","http://127.0.0.1:8081"),"moderation",os.Getenv("MODERATION_IDENTITY_KEY"));if err!=nil{log.Fatal("invalid Moderation Identity configuration")}
+ posts,err:=moderation.NewPostClient(httpkit.Env("POSTS_URL","http://127.0.0.1:8084"));if err!=nil{log.Fatal("invalid Posts origin")}
+ db,err:=sql.Open("postgres",dsn);if err!=nil{log.Fatal("invalid database configuration")};defer db.Close()
+ db.SetMaxOpenConns(8);db.SetMaxIdleConns(2);db.SetConnMaxLifetime(30*time.Minute)
+ store:=moderation.Postgres{DB:db}
+ ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel();if err!=nil{log.Fatal("moderation migration failed")}
+ if err=httpkit.Serve(httpkit.Env("MODERATION_ADDR","127.0.0.1:8091"),moderation.New(store,auth,posts));err!=nil{log.Fatal(err)}
+}
