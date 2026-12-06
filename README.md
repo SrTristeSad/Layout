@@ -95,3 +95,5 @@ Posts and Social now also publish durable notification events. Notifications req
 The Community Service (8089) provides groups and pages, membership approval and community roles. See [Community API](docs/community-api.md) for native setup and current boundaries.
 
 Community posts and timelines, bans and page publishing permissions are integrated with Posts; configure `COMMUNITY_SERVICE_KEYS` and `POSTS_COMMUNITY_KEY` as described in [Community API](docs/community-api.md#community-publishing-and-bans).
+
+Community administration includes avatars/covers, transfer, reversible archiving, counters, audit and post hiding/restoration. See [Community administration](docs/community-api.md#administration-and-media).

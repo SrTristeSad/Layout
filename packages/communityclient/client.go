@@ -20,6 +20,7 @@ type Access struct{
  Read bool `json:"read"`
  Interact bool `json:"interact"`
  Publish bool `json:"publish"`
+ Moderate bool `json:"moderate"`
  Kind string `json:"kind"`
 }
 type Client struct{origin,key string;http *http.Client}
@@ -38,7 +39,7 @@ func(c *Client) Check(ctx context.Context,id,actor string)(Access,error){
  resp,err:=c.http.Do(r);if err!=nil{return Access{},ErrUnavailable};defer resp.Body.Close()
  if resp.StatusCode==404{return Access{},nil};if resp.StatusCode!=200{return Access{},ErrUnavailable}
  raw,err:=io.ReadAll(io.LimitReader(resp.Body,4097));if err!=nil||len(raw)>4096{return Access{},ErrUnavailable}
- var v struct{Read *bool;Interact *bool;Publish *bool;Kind string}
+ var v struct{Read *bool;Interact *bool;Publish *bool;Moderate *bool;Kind string}
  if json.Unmarshal(raw,&v)!=nil||v.Read==nil||v.Interact==nil||v.Publish==nil||(v.Kind!="group"&&v.Kind!="page")||(*v.Publish&&!*v.Interact)||(*v.Interact&&!*v.Read){return Access{},ErrUnavailable}
- return Access{Read:*v.Read,Interact:*v.Interact,Publish:*v.Publish,Kind:v.Kind},nil
+ return Access{Read:*v.Read,Interact:*v.Interact,Publish:*v.Publish,Moderate:v.Moderate!=nil&&*v.Moderate&&*v.Interact,Kind:v.Kind},nil
 }

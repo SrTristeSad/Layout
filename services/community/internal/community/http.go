@@ -21,9 +21,10 @@ import (
  "github.com/SrTristeSad/Layout/packages/identityclient"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
  "github.com/SrTristeSad/Layout/packages/serviceauth"
+ "github.com/SrTristeSad/Layout/packages/mediaclient"
 )
 type Auth interface{Introspect(context.Context,string)(identityclient.Principal,error)}
-type handler struct{store Store;auth Auth;limit,creates *ratelimit.Limiter;slots chan struct{}}
+type handler struct{store Store;auth Auth;media mediaclient.Media;limit,creates *ratelimit.Limiter;slots chan struct{}}
 var idPattern=regexp.MustCompile("^[0-9a-f]{32}$")
 func newID()(string,error){var b [16]byte;_,err:=rand.Read(b[:]);return hex.EncodeToString(b[:]),err}
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
@@ -44,8 +45,9 @@ func(h *handler) protected(fn action)http.HandlerFunc{return func(w http.Respons
  fn(w,r,a.AccountID)
 }}
 func New(store Store,auth Auth)http.Handler{return NewWithServices(store,auth,nil)}
-func NewWithServices(store Store,auth Auth,keys *serviceauth.Keyring)http.Handler{
- h:=&handler{store:store,auth:auth,limit:ratelimit.New(60,time.Minute,10000),creates:ratelimit.New(5,time.Hour,10000),slots:make(chan struct{},32)}
+func NewWithServices(store Store,auth Auth,keys *serviceauth.Keyring)http.Handler{return NewWithMedia(store,auth,keys,nil)}
+func NewWithMedia(store Store,auth Auth,keys *serviceauth.Keyring,media mediaclient.Media)http.Handler{
+ h:=&handler{store:store,auth:auth,media:media,limit:ratelimit.New(60,time.Minute,10000),creates:ratelimit.New(5,time.Hour,10000),slots:make(chan struct{},32)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"community","status":"ok"})})
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,map[string]string{"service":"community","status":"ok"})})
@@ -55,6 +57,9 @@ func NewWithServices(store Store,auth Auth,keys *serviceauth.Keyring)http.Handle
  "POST /communities/{id}/join":h.join,"DELETE /communities/{id}/membership":h.leave,
  "GET /communities/{id}/members":h.members,"GET /communities/{id}/requests":h.requests,
  "PUT /communities/{id}/members/{member}":h.change,
+ "PUT /communities/{id}/media":h.setMedia,"GET /communities/{id}/media/{kind}":h.getMedia,
+ "PUT /communities/{id}/owner":h.transfer,"PUT /communities/{id}/archive":h.archive,
+ "GET /communities/{id}/counts":h.counts,"GET /communities/{id}/audit":h.auditList,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(fn))}
  registerAccess(mux,store,keys)
  mux.HandleFunc("GET /internal/v1/communities/{id}/bans",h.protected(h.bans))

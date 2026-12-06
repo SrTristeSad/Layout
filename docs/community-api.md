@@ -96,3 +96,55 @@ nonmembers or ban reason/audit yet. Cross-service authorization checks are
 snapshots, not distributed transactions, so changes may race with in-flight
 requests. Community access failures fail closed. Timeline pages may be shorter
 after filtering blocked authors. No merged community/personal feed yet.
+
+## Administration and media
+
+All routes below use /api/v1/community/communities/{id}.
+
+| Method | Suffix | Operation |
+|---|---|---|
+| PUT | /media | {"avatar_id":"FILE_ID","cover_id":""} |
+| GET | /media/avatar or /media/cover | Authorized image download |
+| PUT | /owner | {"account_id":"ADMIN_ID"} |
+| PUT | /archive | {"archived":true} or false |
+| GET | /counts | Active member count, staff-only pending/banned counts |
+| GET | /audit | Owner-only action history, limit/before cursor |
+
+Only the owner may associate their own uploaded JPEG/PNG files. Both
+fields are required; empty strings detach. Images follow community visibility
+and bans, support variant=thumb/medium/large/original, and recheck access
+after opening. Configure community in MEDIA_SERVICE_KEYS and matching
+COMMUNITY_MEDIA_KEY in Community, MEDIA_URL default 8085. Missing key
+disables attaching nonempty references and downloads. Existing images are
+not duplicated or transferred to another account.
+
+Ownership may be transferred to an existing admin by the current owner.
+The former owner becomes admin; media references are cleared to prevent
+transferring access to the former owner's files. No file deletion.
+The recipient's separate acceptance is not implemented; the caller must
+intend the transfer. All role changes are serialized under the community lock.
+
+Archive is reversible soft deletion: community metadata, member lists,
+counts, media and post access are denied, and discovery/my communities
+omit archived items. Owner can restore using the known ID and still read
+audit. No physical deletion or content purge. Keep the community ID.
+A dedicated archive listing is not available yet. Old content remains in
+Posts and becomes accessible again on restore under current permissions.
+Audit records create, update, membership administration transitions,
+media, transfer, archive and restore in the same database transaction.
+It does not record ordinary joins/leaves, metadata diffs or pre-migration
+history. Audit is not cryptographically tamper-proof.
+
+Community staff (owner/admin/moderator) may hide or restore a post via
+PUT /api/v1/content/communities/{id}/posts/{post_id}/moderation with
+{"hidden":true} or false. All staff may moderate any post in that community.
+GET /api/v1/content/communities/{id}/moderation/audit lists hide/restore
+events (limit/before). Hidden posts are excluded from the timeline and
+denied via normal post, comment, reaction and image read routes. Their
+author cannot edit or attach images while hidden, but may delete their own
+post and remove their own reactions/comments. The moderation log is stored
+in Posts with the hide/restore transaction. Hidden content itself is not
+available through a staff review endpoint yet; use audit IDs to restore.
+Cross-service authorization is not atomic; concurrent changes can race
+with requests already authorized. Previously queued notifications remain
+historical records.

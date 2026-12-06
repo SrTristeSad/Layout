@@ -11,7 +11,7 @@ func(p Postgres) Bans(ctx context.Context,id,actor,after string,limit int)([]Mem
  if limit<1||limit>51{return nil,ErrState}
  tx,err:=p.DB.BeginTx(ctx,&sql.TxOptions{ReadOnly:true,Isolation:sql.LevelRepeatableRead});if err!=nil{return nil,err};defer tx.Rollback()
  v,err:=scan(tx.QueryRowContext(ctx,"SELECT "+cols+joined+" WHERE c.id=$2",actor,id));if err!=nil{return nil,err}
- if !staff(v.Role){return nil,ErrForbidden}
+ if v.Archived||!staff(v.Role){return nil,ErrForbidden}
  rows,err:=tx.QueryContext(ctx,"SELECT account_id,role,joined_at FROM community_members WHERE community_id=$1 AND account_id>$2 AND role='banned' ORDER BY account_id LIMIT $3",id,after,limit);if err!=nil{return nil,err}
  out:=[]Member{};for rows.Next(){var v Member;if err=rows.Scan(&v.AccountID,&v.Role,&v.JoinedAt);err!=nil{rows.Close();return nil,err};out=append(out,v)}
  err=rows.Err();rows.Close();if err!=nil{return nil,err};return out,tx.Commit()

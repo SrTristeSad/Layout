@@ -10,6 +10,7 @@ import (
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
  "github.com/SrTristeSad/Layout/packages/serviceauth"
+ "github.com/SrTristeSad/Layout/packages/mediaclient"
  "github.com/SrTristeSad/Layout/services/community/internal/community"
 )
 func main(){
@@ -21,5 +22,7 @@ func main(){
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel()
  if err!=nil{log.Fatal("community migration failed")}
  keys,err:=serviceauth.Parse(os.Getenv("COMMUNITY_SERVICE_KEYS"));if err!=nil{log.Fatal("invalid COMMUNITY_SERVICE_KEYS")}
- if err=httpkit.Serve(httpkit.Env("COMMUNITY_ADDR","127.0.0.1:8089"),community.NewWithServices(store,auth,keys));err!=nil{log.Fatal(err)}
+ var media mediaclient.Media
+ if key:=os.Getenv("COMMUNITY_MEDIA_KEY");key!=""{client,e:=mediaclient.New(httpkit.Env("MEDIA_URL","http://127.0.0.1:8085"),"community",key);if e!=nil{log.Fatal("invalid Community Media configuration")};media=client}
+ if err=httpkit.Serve(httpkit.Env("COMMUNITY_ADDR","127.0.0.1:8089"),community.NewWithMedia(store,auth,keys,media));err!=nil{log.Fatal(err)}
 }

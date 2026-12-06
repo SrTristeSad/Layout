@@ -24,7 +24,7 @@ func registerPosts(mux *http.ServeMux,origin string,transport http.RoundTripper)
   },ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){httpkit.JSON(w,502,map[string]string{"error":"posts_unavailable"})}}
  }
  limiter:=ratelimit.New(120,time.Minute,10000)
- for _,pattern:=range []string{"GET /status","POST /posts","GET /posts/me","POST /communities/{community}/posts","GET /communities/{community}/posts","PUT /communities/{community}/posts/{id}","GET /posts/{id}","PUT /posts/{id}","DELETE /posts/{id}","POST /posts/{id}/comments","GET /posts/{id}/comments","DELETE /posts/{id}/comments/{comment}","PUT /posts/{id}/media","GET /posts/{id}/media/{media}","PUT /posts/{id}/reaction","DELETE /posts/{id}/reaction"}{
+ for _,pattern:=range []string{"GET /status","POST /posts","GET /posts/me","POST /communities/{community}/posts","GET /communities/{community}/posts","PUT /communities/{community}/posts/{id}","PUT /communities/{community}/posts/{id}/moderation","GET /communities/{community}/moderation/audit","GET /posts/{id}","PUT /posts/{id}","DELETE /posts/{id}","POST /posts/{id}/comments","GET /posts/{id}/comments","DELETE /posts/{id}/comments/{comment}","PUT /posts/{id}/media","GET /posts/{id}/media/{media}","PUT /posts/{id}/reaction","DELETE /posts/{id}/reaction"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /api/v1/content"+path,func(w http.ResponseWriter,r *http.Request){
    if proxy==nil{httpkit.JSON(w,503,map[string]string{"error":"posts_unavailable"});return}

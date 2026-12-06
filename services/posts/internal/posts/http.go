@@ -55,6 +55,7 @@ func NewWithCommunity(store Store,auth Auth,social Social,media mediaclient.Medi
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,map[string]string{"service":"posts","status":"ok"})})
  for pattern,fn:=range map[string]action{
   "POST /communities/{community}/posts":h.createCommunity,"GET /communities/{community}/posts":h.communityTimeline,"PUT /communities/{community}/posts/{id}":h.updateCommunity,
+  "PUT /communities/{community}/posts/{id}/moderation":h.moderate,"GET /communities/{community}/moderation/audit":h.moderationAudit,
   "POST /posts":h.create,"GET /posts/me":h.own,"GET /posts/{id}":h.get,
   "PUT /posts/{id}":h.update,"DELETE /posts/{id}":h.delete,
   "POST /posts/{id}/comments":h.addComment,"GET /posts/{id}/comments":h.comments,
@@ -85,6 +86,7 @@ func input(w http.ResponseWriter,r *http.Request,creating bool)(Post,bool){
 }
 func(h *handler) visible(w http.ResponseWriter,r *http.Request,actor string)(Post,bool){
  p,err:=h.store.Get(r.Context(),r.PathValue("id"));if err!=nil{storeError(w,err);return Post{},false}
+ if p.Hidden{fail(w,404,"not_found");return Post{},false}
  if p.CommunityID!=""{
   if _,ok:=h.communityAccess(w,r,actor,p.CommunityID,"read");!ok{return Post{},false}
   if p.AuthorID==actor{return p,true}

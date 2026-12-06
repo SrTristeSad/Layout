@@ -13,9 +13,9 @@ type accessStore interface{Access(context.Context,string,string)(communityclient
 func(p Postgres) Access(ctx context.Context,id,actor string)(communityclient.Access,error){
  v,err:=scan(p.DB.QueryRowContext(ctx,"SELECT "+cols+joined+" WHERE c.id=$2",actor,id))
  if err!=nil{return communityclient.Access{},err}
- member:=active(v.Role)
- read:=v.Role!="banned"&&(member||v.Visibility=="public")
- return communityclient.Access{Read:read,Interact:member,Publish:member&&(v.Kind=="group"||v.Role=="owner"||v.Role=="admin"),Kind:v.Kind},nil
+ member:=active(v.Role)&&!v.Archived
+ read:=!v.Archived&&v.Role!="banned"&&(member||v.Visibility=="public")
+ return communityclient.Access{Read:read,Interact:member,Publish:member&&(v.Kind=="group"||v.Role=="owner"||v.Role=="admin"),Moderate:member&&staff(v.Role),Kind:v.Kind},nil
 }
 func registerAccess(mux *http.ServeMux,store Store,keys *serviceauth.Keyring){
  limiter:=ratelimit.New(2400,time.Minute,1)

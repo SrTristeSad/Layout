@@ -29,7 +29,7 @@ type Media interface{
 }
 func New(origin,name,key string)(*Client,error){
  u,err:=url.Parse(origin)
- if (name!="posts"&&name!="users")||!serviceauth.ValidCredential(name,key)||err!=nil||u==nil||u.Hostname()==""||u.User!=nil||u.Opaque!=""||u.RawQuery!=""||u.ForceQuery||u.Fragment!=""||u.RawPath!=""||(u.Path!=""&&u.Path!="/"){return nil,ErrUnavailable}
+ if (name!="posts"&&name!="users"&&name!="community")||!serviceauth.ValidCredential(name,key)||err!=nil||u==nil||u.Hostname()==""||u.User!=nil||u.Opaque!=""||u.RawQuery!=""||u.ForceQuery||u.Fragment!=""||u.RawPath!=""||(u.Path!=""&&u.Path!="/"){return nil,ErrUnavailable}
  if u.Scheme=="http"{ip,err:=netip.ParseAddr(u.Hostname());if err!=nil||!ip.IsLoopback(){return nil,ErrUnavailable}}else if u.Scheme!="https"{return nil,ErrUnavailable}
  u.Path=""
  transport:=&http.Transport{DialContext:(&net.Dialer{Timeout:2*time.Second}).DialContext,TLSClientConfig:&tls.Config{MinVersion:tls.VersionTLS12},TLSHandshakeTimeout:3*time.Second,ResponseHeaderTimeout:4*time.Second,IdleConnTimeout:60*time.Second,MaxIdleConns:32,MaxIdleConnsPerHost:16,MaxResponseHeaderBytes:16<<10,DisableCompression:true}
