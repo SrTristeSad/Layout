@@ -20,7 +20,7 @@ func mediaError(w http.ResponseWriter,err error){
 func(h *handler) setMedia(w http.ResponseWriter,r *http.Request,actor string){
  p,err:=h.store.Get(r.Context(),r.PathValue("id"))
  if err!=nil{storeError(w,err);return}
- if p.Hidden||p.AuthorID!=actor{fail(w,404,"not_found");return}
+ if p.Hidden||p.PlatformHidden||p.AuthorID!=actor{fail(w,404,"not_found");return}
  if p.CommunityID!=""{if _,ok:=h.communityAccess(w,r,actor,p.CommunityID,"publish");!ok{return}}
  var in struct{IDs []string `json:"media_ids"`}
  if !read(w,r,&in){return}

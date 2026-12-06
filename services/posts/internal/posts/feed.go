@@ -21,7 +21,7 @@ func(p Postgres) FeedPosts(ctx context.Context,q feedkit.Query)([]feedkit.Post,e
  authors,friends:=[]string{},[]string{}
  for _,a:=range q.Authors{authors=append(authors,a.ID);if a.Friend{friends=append(friends,a.ID)}}
  rows,err:=p.DB.QueryContext(ctx,`SELECT `+postCols+` FROM posts
- WHERE community_id='' AND (author_id=$1 OR (author_id=ANY($2) AND (visibility='public' OR (visibility='friends' AND author_id=ANY($3)))))
+ WHERE community_id='' AND NOT platform_hidden AND (author_id=$1 OR (author_id=ANY($2) AND (visibility='public' OR (visibility='friends' AND author_id=ANY($3)))))
  AND ($4::timestamptz IS NULL OR (created_at,id)<($4::timestamptz,$5::text COLLATE "C"))
  ORDER BY created_at DESC,id DESC LIMIT $6`,q.Viewer,pq.Array(authors),pq.Array(friends),before,cursor.ID,q.Limit)
  if err!=nil{return nil,err};defer rows.Close()

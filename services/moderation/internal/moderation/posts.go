@@ -2,6 +2,8 @@ package moderation
 
 import (
  "context"
+ "bytes"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
  "crypto/tls"
  "encoding/json"
  "io"
@@ -33,4 +35,17 @@ func(c *PostClient) Author(ctx context.Context,id,authorization string)(string,e
  var v struct{ID string `json:"id"`;Author string `json:"author_id"`}
  if json.Unmarshal(raw,&v)!=nil||v.ID!=id||!idPattern.MatchString(v.Author){return "",ErrState}
  return v.Author,nil
+}
+
+type EnforcementClient struct{posts *PostClient;key string}
+func NewEnforcementClient(posts *PostClient,key string)(*EnforcementClient,error){
+ if posts==nil||!serviceauth.ValidCredential("moderation",key){return nil,ErrState};return &EnforcementClient{posts,key},nil
+}
+func(c *EnforcementClient) Apply(ctx context.Context,cmd Command)(string,error){
+ if !idPattern.MatchString(cmd.PostID){return "",ErrState}
+ data,err:=json.Marshal(cmd);if err!=nil{return "",err}
+ r,err:=http.NewRequestWithContext(ctx,"PUT",c.posts.origin+"/internal/v1/platform-moderation/posts/"+cmd.PostID,bytes.NewReader(data));if err!=nil{return "",err}
+ r.Header.Set("Content-Type","application/json");r.Header.Set(serviceauth.NameHeader,"moderation");r.Header.Set(serviceauth.KeyHeader,c.key)
+ resp,err:=c.posts.http.Do(r);if err!=nil{return "",err};defer resp.Body.Close()
+ switch resp.StatusCode{case 204:return "applied",nil;case 404:return "target_missing",nil;case 409:return "conflict",nil;default:return "",ErrState}
 }

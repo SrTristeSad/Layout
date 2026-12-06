@@ -55,6 +55,7 @@ func New(store Store,identity Identity,posts Posts)http.Handler{
   "POST /reports":h.create,"GET /reports/me":h.myReports,"GET /warnings/me":h.warnings,"POST /warnings/{id}/appeal":h.appeal,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(false,fn))}
  for pattern,fn:=range map[string]action{
+  "GET /cases/{id}/enforcement":h.enforcement,"PUT /cases/{id}/enforcement":h.setEnforcement,"POST /cases/{id}/requeue":h.requeue,
   "GET /cases":h.queue,"GET /cases/{id}":h.detail,"PUT /cases/{id}/action":h.change,"GET /cases/{id}/audit":h.auditList,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(true,fn))}
  return mux

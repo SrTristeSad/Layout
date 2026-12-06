@@ -89,3 +89,44 @@ http://127.0.0.1:8084; IDENTITY_URL defaults to http://127.0.0.1:8081.
 MODERATION_ADDR defaults to 127.0.0.1:8091; Gateway MODERATION_URL defaults
 to http://127.0.0.1:8091. Existing maintenance policy applies to moderation
 routes. No Docker. Keep internal listeners private; use TLS remotely.
+
+## Global post enforcement
+
+Moderation now requires MODERATION_POSTS_KEY. Generate a distinct 32-byte
+hex key; add moderation to POSTS_SERVICE_KEYS and set the matching key in
+Moderation. Restart Posts and Moderation to apply migrations.
+
+| Method | Path under /api/v1/moderation | Operation |
+|---|---|---|
+| GET | /cases/{id}/enforcement | Current desired state and delivery outcome |
+| PUT | /cases/{id}/enforcement | {"active":true,"note":"reason"} |
+| POST | /cases/{id}/requeue | {"note":"reason"} (administrator) |
+
+Only the assigned moderator can hide the post of a warned post case, and
+only if its appeal has not been accepted. A different administrator not
+involved in the case can release the hold (active:false). Accepted appeals
+also release active holds in the same transaction as the decision. A released
+hold cannot be reimposed on the same case. The warning itself remains unless
+the appeal is accepted. Admin requeue returns an assigned case to the open
+queue, enabling another staff member to claim it. This is not direct assignment.
+
+The desired state and local audit commit together. The delivery worker claims
+pending commands, leases for 90 seconds, retries after temporary failures
+and records applied, target_missing or conflict outcomes. The response to
+PUT is the desired state, not proof of enforcement. The version and
+applied_version must match and outcome must be applied to confirm delivery.
+Permanent outcomes need operator review; no automatic remediation of conflict.
+The Posts endpoint is private and authenticated by the Moderation service key,
+not exposed by Gateway. Posts validates the post author against the subject
+and stores the latest version per case. Multiple cases can hold one post:
+all active holds must be released before it is globally visible again.
+Out-of-order delivery and retries cannot override newer versions. Posts
+updates its revision when a hold changes; ordinary post reads, timelines,
+comments, reactions and attachment routes deny hidden content. Local
+community restoration cannot override a global hold. Users may still
+delete their own post, and original files remain separately accessible
+to their uploader. Already delivered/cached content cannot be recalled.
+An in-flight read can race with the enforcement commit. No global account
+suspension automation, time-limited penalties, evidence capture, decision
+notifications or private-content staff review yet. Existing administrative
+suspension in Identity remains independent. Keep service credentials secret.

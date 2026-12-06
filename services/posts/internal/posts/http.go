@@ -64,6 +64,7 @@ func NewWithCommunity(store Store,auth Auth,social Social,media mediaclient.Medi
   "PUT /posts/{id}/reaction":h.react,"DELETE /posts/{id}/reaction":h.unreact,
  }{method,path,_:=strings.Cut(pattern," ");mux.HandleFunc(method+" /internal/v1"+path,h.protected(fn))}
  registerFeed(mux,store,keys)
+ registerPlatformModeration(mux,store,keys)
  return mux
 }
 func read(w http.ResponseWriter,r *http.Request,out any)bool{
@@ -86,7 +87,7 @@ func input(w http.ResponseWriter,r *http.Request,creating bool)(Post,bool){
 }
 func(h *handler) visible(w http.ResponseWriter,r *http.Request,actor string)(Post,bool){
  p,err:=h.store.Get(r.Context(),r.PathValue("id"));if err!=nil{storeError(w,err);return Post{},false}
- if p.Hidden{fail(w,404,"not_found");return Post{},false}
+ if p.Hidden||p.PlatformHidden{fail(w,404,"not_found");return Post{},false}
  if p.CommunityID!=""{
   if _,ok:=h.communityAccess(w,r,actor,p.CommunityID,"read");!ok{return Post{},false}
   if p.AuthorID==actor{return p,true}

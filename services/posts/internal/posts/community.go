@@ -21,7 +21,7 @@ func(p Postgres) CommunityTimeline(ctx context.Context,id string,cursor feedkit.
  if !idPattern.MatchString(id)||limit<1||limit>51{return nil,ErrMissing}
  var before sql.NullTime
  if !cursor.Time.IsZero(){before=sql.NullTime{Time:cursor.Time,Valid:true}}
- rows,err:=p.DB.QueryContext(ctx,`SELECT `+postCols+` FROM posts WHERE community_id=$1 AND NOT hidden
+ rows,err:=p.DB.QueryContext(ctx,`SELECT `+postCols+` FROM posts WHERE community_id=$1 AND NOT hidden AND NOT platform_hidden
  AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::text COLLATE "C"))
  ORDER BY created_at DESC,id DESC LIMIT $4`,id,before,cursor.ID,limit)
  if err!=nil{return nil,err};defer rows.Close()
@@ -78,7 +78,7 @@ func(h *handler) communityTimeline(w http.ResponseWriter,r *http.Request,actor s
  for _,p:=range items{if p.AuthorID!=actor&&!seen[p.AuthorID]{targets=append(targets,p.AuthorID);seen[p.AuthorID]=true}}
  rel,err:=h.social.Check(r.Context(),actor,targets);if err!=nil{fail(w,503,"social_unavailable");return}
  for _,target:=range targets{if _,ok:=rel[target];!ok{fail(w,503,"social_unavailable");return}}
- out:=[]Post{};for _,p:=range items{if p.CommunityID==id&&!p.Hidden&&!rel[p.AuthorID].Blocked{out=append(out,p)}}
+ out:=[]Post{};for _,p:=range items{if p.CommunityID==id&&!p.Hidden&&!p.PlatformHidden&&!rel[p.AuthorID].Blocked{out=append(out,p)}}
  if _,ok=h.communityAccess(w,r,actor,id,"read");!ok{return}
  httpkit.JSON(w,200,map[string]any{"items":out,"next_cursor":next})
 }

@@ -65,3 +65,5 @@ Do not expose the development stack publicly.
 Community posts use the separate community-scoped endpoints documented in [Community API](community-api.md#community-publishing-and-bans). Their stored visibility is private as a fail-safe; actual read permission is evaluated by Community. They never appear in the personal feed or personal post listing.
 
 Community moderation now supports reversible hiding and an audit log in Posts. See [Community administration](community-api.md#administration-and-media).
+
+Platform moderation uses versioned per-case holds, independent of community moderation. See [global post enforcement](moderation-api.md#global-post-enforcement). Hidden posts are excluded from personal and community feeds and ordinary direct reads.
