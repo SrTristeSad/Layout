@@ -1,0 +1,25 @@
+package main
+
+import (
+ "context"
+ "database/sql"
+ "log"
+ "os"
+ "time"
+
+ "github.com/SrTristeSad/Layout/packages/httpkit"
+ "github.com/SrTristeSad/Layout/packages/identityclient"
+ "github.com/SrTristeSad/Layout/packages/socialclient"
+ "github.com/SrTristeSad/Layout/services/posts/internal/posts"
+)
+func main(){
+ dsn:=os.Getenv("POSTS_DATABASE_URL");if dsn==""{log.Fatal("POSTS_DATABASE_URL is required")}
+ auth,err:=identityclient.New(httpkit.Env("IDENTITY_URL","http://127.0.0.1:8081"),"posts",os.Getenv("POSTS_IDENTITY_KEY"));if err!=nil{log.Fatal("invalid Posts Identity configuration")}
+ social,err:=socialclient.New(httpkit.Env("SOCIAL_URL","http://127.0.0.1:8083"),os.Getenv("POSTS_SOCIAL_KEY"));if err!=nil{log.Fatal("invalid Posts Social configuration")}
+ db,err:=sql.Open("postgres",dsn);if err!=nil{log.Fatal("invalid Posts database configuration")};defer db.Close()
+ db.SetMaxOpenConns(12);db.SetMaxIdleConns(4);db.SetConnMaxLifetime(30*time.Minute)
+ store:=posts.Postgres{DB:db}
+ ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel()
+ if err!=nil{log.Fatal("posts migration failed")}
+ if err=httpkit.Serve(httpkit.Env("POSTS_ADDR","127.0.0.1:8084"),posts.New(store,auth,social));err!=nil{log.Fatal(err)}
+}

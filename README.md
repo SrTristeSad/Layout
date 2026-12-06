@@ -73,3 +73,5 @@ Internal session introspection is available for configured services through `IDE
 The User Service (port 8082) provides authenticated profile creation, editing, lookup and search with a separate PostgreSQL database. Configure `USERS_DATABASE_URL`, `USERS_IDENTITY_KEY` and Identity's `IDENTITY_SERVICE_KEYS`, then run `go run ./services/users/cmd/users`. See [Users API](docs/users-api.md).
 
 The Social Service (port 8083) owns follows, friendships and blocks. Configure `SOCIAL_DATABASE_URL`, `SOCIAL_IDENTITY_KEY` and Identity's `IDENTITY_SERVICE_KEYS`, then run `go run ./services/social/cmd/social`. See [Social API](docs/social-api.md) for the privacy and blocking boundaries.
+
+The Post Service (port 8084) owns text posts, comments and reactions. Configure its own database and credentials for Identity and Social. See [Posts API](docs/posts-api.md) for native setup and privacy boundaries.

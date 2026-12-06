@@ -11,6 +11,7 @@ import (
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
  "github.com/SrTristeSad/Layout/packages/ratelimit"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
 )
 type Identity interface{
  Introspect(context.Context,string)(identityclient.Principal,error)
@@ -31,7 +32,8 @@ func(h *handler) protected(next action)http.HandlerFunc{
   next(w,r,a.AccountID)
  }
 }
-func New(store Store,id Identity)http.Handler{
+func New(store Store,id Identity)http.Handler{return NewWithAccess(store,id,nil)}
+func NewWithAccess(store Store,id Identity,keys *serviceauth.Keyring)http.Handler{
  h:=&handler{store:store,identity:id,limit:ratelimit.New(60,time.Minute,10000)}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"social","status":"ok"})})
@@ -44,6 +46,7 @@ func New(store Store,id Identity)http.Handler{
  mux.HandleFunc("GET /internal/v1/counts",h.protected(func(w http.ResponseWriter,r *http.Request,actor string){
   c,err:=store.Counts(r.Context(),actor);if err!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,c)
  }))
+ registerAccess(mux,store,keys)
  return mux
 }
 func targetID(w http.ResponseWriter,r *http.Request,actor string)(string,bool){

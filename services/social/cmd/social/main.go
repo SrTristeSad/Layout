@@ -9,6 +9,7 @@ import (
 
  "github.com/SrTristeSad/Layout/packages/httpkit"
  "github.com/SrTristeSad/Layout/packages/identityclient"
+ "github.com/SrTristeSad/Layout/packages/serviceauth"
  "github.com/SrTristeSad/Layout/services/social/internal/social"
 )
 func main(){
@@ -19,5 +20,6 @@ func main(){
  store:=social.Postgres{DB:db}
  ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);err=store.Migrate(ctx);cancel()
  if err!=nil{log.Fatal("social migration failed")}
- if err=httpkit.Serve(httpkit.Env("SOCIAL_ADDR","127.0.0.1:8083"),social.New(store,id));err!=nil{log.Fatal(err)}
+ keys,err:=serviceauth.Parse(os.Getenv("SOCIAL_SERVICE_KEYS"));if err!=nil{log.Fatal("invalid SOCIAL_SERVICE_KEYS")}
+ if err=httpkit.Serve(httpkit.Env("SOCIAL_ADDR","127.0.0.1:8083"),social.NewWithAccess(store,id,keys));err!=nil{log.Fatal(err)}
 }
