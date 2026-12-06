@@ -8,10 +8,14 @@ import (
  "time"
 
  _ "github.com/lib/pq"
+ "github.com/SrTristeSad/Layout/packages/notificationkit"
 )
 
 //go:embed migrations/001_chat.sql
 var migration string
+
+//go:embed migrations/002_notification_outbox.sql
+var outboxMigration string
 
 var ErrMissing=errors.New("conversation not found")
 var ErrConflict=errors.New("message client id conflict")
@@ -43,17 +47,17 @@ type Store interface{
  History(context.Context,string,string,int64,int)([]Message,error)
  Read(context.Context,string,string,int64)(Conversation,error)
 }
-type Postgres struct{DB *sql.DB}
+type Postgres struct{DB *sql.DB;Notify bool}
 func(p Postgres) Ping(ctx context.Context)error{return p.DB.PingContext(ctx)}
 func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716471)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS chat_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- var exists bool
- if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM chat_schema_versions WHERE version=1)").Scan(&exists);err!=nil{return err}
- if !exists{
-  if _,err=tx.ExecContext(ctx,migration);err!=nil{return err}
-  if _,err=tx.ExecContext(ctx,"INSERT INTO chat_schema_versions(version) VALUES(1)");err!=nil{return err}
+ for i,sqlText:=range []string{migration,outboxMigration}{
+  var exists bool
+  version:=i+1
+  if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM chat_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
+  if !exists{if _,err=tx.ExecContext(ctx,sqlText);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO chat_schema_versions VALUES($1)",version);err!=nil{return err}}
  }
  return tx.Commit()
 }
@@ -95,7 +99,7 @@ func lock(ctx context.Context,tx *sql.Tx,id,actor string)(pair,error){
 }
 func(p Postgres) Send(ctx context.Context,id,actor,clientID,body string)(Message,error){
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return Message{},err};defer tx.Rollback()
- if _,err=lock(ctx,tx,id,actor);err!=nil{return Message{},err}
+ pair,err:=lock(ctx,tx,id,actor);if err!=nil{return Message{},err}
  old,err:=scanMessage(tx.QueryRowContext(ctx,"SELECT "+messageCols+" FROM messages WHERE conversation_id=$1 AND sender_id=$2 AND client_id=$3",id,actor,clientID))
  if err==nil{
   if old.Body!=body{return Message{},ErrConflict}
@@ -105,7 +109,12 @@ func(p Postgres) Send(ctx context.Context,id,actor,clientID,body string)(Message
  var seq int64
  if err=tx.QueryRowContext(ctx,"UPDATE conversations SET last_seq=last_seq+1,updated_at=clock_timestamp() WHERE id=$1 RETURNING last_seq",id).Scan(&seq);err!=nil{return Message{},err}
  v,err:=scanMessage(tx.QueryRowContext(ctx,"INSERT INTO messages(conversation_id,seq,sender_id,client_id,body) VALUES($1,$2,$3,$4,$5) RETURNING "+messageCols,id,seq,actor,clientID,body))
- if err!=nil{return Message{},err};return v,tx.Commit()
+ if err!=nil{return Message{},err}
+ if p.Notify{
+  event:=notificationkit.MessageEvent(id,actor,pair.view(actor).PeerID,clientID)
+  if _,err=tx.ExecContext(ctx,"INSERT INTO notification_outbox(event_id,recipient_id,actor_id,resource_id) VALUES($1,$2,$3,$4)",event.ID,event.Recipient,event.Actor,event.Resource);err!=nil{return Message{},err}
+ }
+ return v,tx.Commit()
 }
 func(p Postgres) History(ctx context.Context,id,actor string,before int64,limit int)([]Message,error){
  if limit<1||limit>51||before<0{return nil,ErrConflict}

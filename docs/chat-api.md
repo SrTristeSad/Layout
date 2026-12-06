@@ -63,7 +63,7 @@ remain private. IDENTITY_URL and SOCIAL_URL default to ports 8081 and 8083.
 
 CHAT_ADDR defaults to 127.0.0.1:8087 and Gateway CHAT_URL to
 http://127.0.0.1:8087. No Docker. REST writes and WebSocket synchronization are supported (see below).
-Group chats, notifications, attachments,
+Group chats, attachments,
 message deletion, spam controls beyond local throttling, account deletion
 coordination, database encryption and end-to-end encryption are pending.
 Messages are stored as ordinary text in the database; protect backups and
@@ -132,3 +132,5 @@ revoked peer disappears when its stream closes or fails revalidation. No
 global last-seen endpoint, presence history, distributed event transport,
 durable outbox or notification service is implemented yet. Users cannot
 currently opt out of conversation presence; global presence is not exposed.
+
+Optional durable message notifications are available through the Notification Service; see [Notification API](notifications-api.md). Configure CHAT_NOTIFICATIONS_KEY to enable the transactional outbox.

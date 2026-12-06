@@ -87,3 +87,5 @@ The Chat Service (port 8087) provides one-to-one text messaging with its own Pos
 Chat supports resumable conversation WebSocket streams and ascending REST synchronization. See [Chat API](docs/chat-api.md#realtime-conversation-stream); set `CHAT_WS_ORIGINS` for browser origins.
 
 Chat streams include conversation-scoped presence and typing state, with local wakeups after committed writes and database polling fallback. See [Chat API](docs/chat-api.md#conversation-presence-and-typing).
+
+The Notification Service (8088) owns the recipient inbox, read state and preferences; Chat publishes durable outbox events. See [Notification API](docs/notifications-api.md) for native setup and integration boundaries.
