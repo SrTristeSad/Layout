@@ -27,7 +27,7 @@ type Identity interface{
  AccountExists(context.Context,string)(bool,error)
 }
 type Social interface{Check(context.Context,string,[]string)(map[string]socialclient.Relation,error)}
-type handler struct{store Store;identity Identity;social Social;limit,sends *ratelimit.Limiter;slots chan struct{};sockets *socketPool}
+type handler struct{store Store;identity Identity;social Social;limit,sends *ratelimit.Limiter;slots chan struct{};sockets *socketPool;hub *presenceHub}
 var idPattern=regexp.MustCompile("^[0-9a-f]{32}$")
 func newID()(string,error){var b [16]byte;_,err:=rand.Read(b[:]);return hex.EncodeToString(b[:]),err}
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
@@ -58,7 +58,7 @@ func(h *handler) protected(next action)http.HandlerFunc{
 }
 func New(store Store,identity Identity,social Social)http.Handler{return NewWithOrigins(store,identity,social,nil)}
 func NewWithOrigins(store Store,identity Identity,social Social,origins []string)http.Handler{
- h:=&handler{store:store,identity:identity,social:social,limit:ratelimit.New(120,time.Minute,10000),sends:ratelimit.New(30,time.Minute,10000),slots:make(chan struct{},32),sockets:newSocketPool(origins)}
+ h:=&handler{store:store,identity:identity,social:social,limit:ratelimit.New(120,time.Minute,10000),sends:ratelimit.New(30,time.Minute,10000),slots:make(chan struct{},32),sockets:newSocketPool(origins),hub:newPresenceHub()}
  mux:=http.NewServeMux()
  mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){httpkit.JSON(w,200,map[string]string{"service":"chat","status":"ok"})})
  mux.HandleFunc("GET /internal/v1/status",func(w http.ResponseWriter,r *http.Request){if store.Ping(r.Context())!=nil{fail(w,503,"storage_unavailable");return};httpkit.JSON(w,200,map[string]string{"service":"chat","status":"ok"})})
@@ -130,6 +130,7 @@ func(h *handler) send(w http.ResponseWriter,r *http.Request,actor string){
  if ok,retry:=h.sends.Allow(actor,time.Now());!ok{limited(w,retry);return}
  if !h.canInteract(w,r,actor,v.PeerID,true){return}
  msg,err:=h.store.Send(r.Context(),id,actor,in.ClientID,in.Body);if err!=nil{storeError(w,err);return}
+ h.hub.notify(id)
  httpkit.JSON(w,200,msg)
 }
 func(h *handler) history(w http.ResponseWriter,r *http.Request,actor string){
@@ -148,5 +149,6 @@ func(h *handler) readPosition(w http.ResponseWriter,r *http.Request,actor string
  if in.Seq==nil||*in.Seq<0||*in.Seq>v.LastSeq{fail(w,400,"invalid_read_position");return}
  if !h.canInteract(w,r,actor,v.PeerID,false){return}
  v,err=h.store.Read(r.Context(),id,actor,*in.Seq);if err!=nil{storeError(w,err);return}
+ h.hub.notify(id)
  httpkit.JSON(w,200,v)
 }

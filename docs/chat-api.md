@@ -63,7 +63,7 @@ remain private. IDENTITY_URL and SOCIAL_URL default to ports 8081 and 8083.
 
 CHAT_ADDR defaults to 127.0.0.1:8087 and Gateway CHAT_URL to
 http://127.0.0.1:8087. No Docker. REST writes and WebSocket synchronization are supported (see below).
-Presence, typing, group chats, notifications, attachments,
+Group chats, notifications, attachments,
 message deletion, spam controls beyond local throttling, account deletion
 coordination, database encryption and end-to-end encryption are pending.
 Messages are stored as ordinary text in the database; protect backups and
@@ -88,14 +88,12 @@ The first frame also provides the current read watermarks even if there are
 no new messages. Subsequent frames contain new messages or receipt updates.
 If has_more is true, additional pages are sent on subsequent polls. Send
 messages and read acknowledgments through the existing REST endpoints.
-No additional application frames are accepted. WebSocket ping/pong is used
+After authentication, only typing commands are accepted (see below). WebSocket ping/pong is used
 for liveness. Clients must handle server ping, reconnect with exponential
 backoff and jitter, and persist the last processed sequence. Duplicate
 events across reconnections are possible; deduplicate by conversation and seq.
 
-The server reads committed messages every three seconds, including messages
-written by another Chat instance; this is bounded database polling, not
-instantaneous event-bus push. Each poll revalidates the session, membership
+The server reads committed messages at least every three seconds while healthy, including messages written by another Chat instance. Local successful message and receipt writes wake the relevant conversation streams, coalesced to a minimum two-second interval between polls. This is bounded local signaling with database polling fallback, not a distributed event bus. Each poll revalidates the session, membership
 and block status. Revocation or blocking closes the stream on the next
 check, subject to normal distributed race/latency. A policy violation uses
 close 1008; capacity or temporary Social failure may use 1013. Streams end
@@ -107,5 +105,30 @@ may omit Origin; browser clients need explicit allowed origins in the
 comma-separated CHAT_WS_ORIGINS setting (exact origins, no trailing slash,
 e.g. http://127.0.0.1:3000). No cookies or URL tokens accepted. Do not expose
 the development listener publicly. The process exit closes hijacked sockets;
-graceful draining, distributed connection quotas, typing and presence remain
-pending. Reconnect is implemented in the protocol, not an automatic client.
+graceful draining and distributed connection quotas remain pending. Reconnect is implemented in the protocol, not an automatic client.
+
+## Conversation presence and typing
+
+Each sync frame includes presence: {"peer_online":true,"peer_typing":false}.
+Online means the other participant has an authorized WebSocket open for this
+same conversation on this Chat process; it does not mean the account is online
+globally. With multiple connections, any peer connection counts as online.
+To send transient typing state, send {"type":"typing","active":true} after the
+initial sync. Refresh every three seconds while typing, and send active:false
+when finished. Commands must be spaced by at least 200 ms; faster or invalid
+commands close the stream with 1008. The server coalesces typing commands and
+applies the latest after rechecking session, membership and blocks. Typing
+expires after six seconds without refresh, or when the relevant connection
+closes. Multiple peer connections are aggregated; other conversations and
+the sender's own connections are excluded. Presence changes may generate an
+otherwise empty sync page. Clients should persist only message sequence,
+not transient state.
+
+The in-process hub wakes streams after local committed sends/read receipts,
+joins/leaves and typing changes. No durable content or tokens enter the hub.
+Wakeups are hints only; database snapshots remain authoritative. Ephemeral
+state is neither persisted nor shared between instances. A disconnected or
+revoked peer disappears when its stream closes or fails revalidation. No
+global last-seen endpoint, presence history, distributed event transport,
+durable outbox or notification service is implemented yet. Users cannot
+currently opt out of conversation presence; global presence is not exposed.

@@ -85,3 +85,5 @@ The stateless Feed Service (port 8086) combines Social and Posts reads into a ch
 The Chat Service (port 8087) provides one-to-one text messaging with its own PostgreSQL database. Configure `CHAT_DATABASE_URL`, `CHAT_IDENTITY_KEY` and `CHAT_SOCIAL_KEY`. See [Chat API](docs/chat-api.md) for native startup, privacy and delivery boundaries.
 
 Chat supports resumable conversation WebSocket streams and ascending REST synchronization. See [Chat API](docs/chat-api.md#realtime-conversation-stream); set `CHAT_WS_ORIGINS` for browser origins.
+
+Chat streams include conversation-scoped presence and typing state, with local wakeups after committed writes and database polling fallback. See [Chat API](docs/chat-api.md#conversation-presence-and-typing).

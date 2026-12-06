@@ -60,6 +60,7 @@ type hello struct{
 type socketEvent struct{
  Type string `json:"type"`
  Page *SyncPage `json:"page,omitempty"`
+ Presence *PeerState `json:"presence,omitempty"`
  Error string `json:"error,omitempty"`
 }
 func writeEvent(c *websocket.Conn,v socketEvent)error{
@@ -102,6 +103,10 @@ func(h *handler) socket(w http.ResponseWriter,r *http.Request){
  // The database is the source of truth across processes and reconnects.
  after:=*first.After
  lastRead,lastPeerRead:=int64(-1),int64(-1)
+ var sub *subscription
+ defer func(){if sub!=nil{h.hub.leave(sub)}}()
+ var previous PeerState
+ var pending *bool
  poll:=func()bool{
   who,ok:=authenticate();if !ok||who!=actor{endSocket(c,websocket.ClosePolicyViolation,"session unavailable");return false}
   check,stop:=context.WithTimeout(ctx,3*time.Second);defer stop()
@@ -112,26 +117,62 @@ func(h *handler) socket(w http.ResponseWriter,r *http.Request){
   if relationship.Blocked{endSocket(c,websocket.ClosePolicyViolation,"conversation unavailable");return false}
   page,err:=store.Sync(check,id,actor,after,50)
   if err!=nil{endSocket(c,websocket.ClosePolicyViolation,"sync unavailable");return false}
-  if len(page.Items)>0||lastRead!=page.Conversation.ReadSeq||lastPeerRead!=page.Conversation.PeerReadSeq{
-   if writeEvent(c,socketEvent{Type:"sync",Page:&page})!=nil{return false}
+  if sub==nil{sub=h.hub.join(id,actor)}
+  if pending!=nil{h.hub.typing(sub,*pending,time.Now());pending=nil}
+  state:=h.hub.peer(sub,time.Now())
+  if len(page.Items)>0||lastRead!=page.Conversation.ReadSeq||lastPeerRead!=page.Conversation.PeerReadSeq||state!=previous{
+   if writeEvent(c,socketEvent{Type:"sync",Page:&page,Presence:&state})!=nil{return false}
+   previous=state
    after=page.NextSeq;lastRead=page.Conversation.ReadSeq;lastPeerRead=page.Conversation.PeerReadSeq
   }
   return true
  }
  _=c.SetReadDeadline(time.Now().Add(40*time.Second))
  c.SetPongHandler(func(string)error{return c.SetReadDeadline(time.Now().Add(40*time.Second))})
- // The reader handles ping/pong/close frames. Application writes remain
- // REST-only; any further application message terminates this connection.
+ // Only typing commands are accepted after authentication; durable writes
+ // still use REST. The reader coalesces transient input in a bounded channel.
  done:=make(chan struct{})
- go func(){defer close(done);defer cancel();_,_,_=c.ReadMessage()}()
+ commands:=make(chan bool,1)
+ go func(){
+  defer close(done);defer cancel()
+  var last time.Time
+  for{
+   kind,data,err:=c.ReadMessage();if err!=nil{return}
+   var cmd struct{Type string `json:"type"`;Active *bool `json:"active"`}
+   d:=json.NewDecoder(bytes.NewReader(data));d.DisallowUnknownFields()
+   if kind!=websocket.TextMessage||d.Decode(&cmd)!=nil||d.Decode(new(any))!=io.EOF||cmd.Type!="typing"||cmd.Active==nil{
+    endSocket(c,websocket.ClosePolicyViolation,"invalid command");return
+   }
+   now:=time.Now()
+   if !last.IsZero()&&now.Sub(last)<200*time.Millisecond{
+    endSocket(c,websocket.ClosePolicyViolation,"typing rate exceeded");return
+   }
+   last=now
+   select{case <-commands:default:}
+   select{case commands<-*cmd.Active:case <-ctx.Done():return}
+  }
+ }()
  defer func(){c.Close();<-done}()
  if !poll(){return}
- ticker:=time.NewTicker(3*time.Second);defer ticker.Stop()
+ // Wake on local committed writes or ephemeral changes, at most once per
+ // two seconds per stream. Poll every three seconds even without wakeups
+ // to recover remote writes and revalidate permissions.
+ timer:=time.NewTimer(3*time.Second);defer timer.Stop()
  ping:=time.NewTicker(15*time.Second);defer ping.Stop()
+ lastPoll:=time.Now()
+ schedule:=func(){
+  delay:=2*time.Second-time.Since(lastPoll)
+  if delay<0{delay=0}
+  timer.Reset(delay)
+ }
  for{
   select{
   case <-ctx.Done():endSocket(c,websocket.CloseNormalClosure,"reconnect");return
-  case <-ticker.C:if !poll(){return}
+  case <-sub.wake:schedule()
+  case active:=<-commands:pending=&active;schedule()
+  case <-timer.C:
+   if !poll(){return}
+   lastPoll=time.Now();timer.Reset(3*time.Second)
   case <-ping.C:if c.WriteControl(websocket.PingMessage,nil,time.Now().Add(3*time.Second))!=nil{return}
   }
  }
