@@ -24,12 +24,13 @@ func registerPayments(mux *http.ServeMux,origin string,transport http.RoundTripp
   },ErrorHandler:func(w http.ResponseWriter,r *http.Request,err error){httpkit.JSON(w,502,map[string]string{"error":"payments_unavailable"})}}
  }
  limiter:=ratelimit.New(60,time.Minute,10000)
- for _,pattern:=range []string{"GET /status","GET /wallet","GET /wallet/history","POST /transfers","POST /admin/grants","POST /admin/revocations","GET /admin/ledger"}{
+ for _,pattern:=range []string{"GET /status","GET /wallet","GET /wallet/history","POST /transfers","POST /admin/grants","POST /admin/revocations","GET /admin/ledger","GET /catalog","GET /catalog/me","POST /catalog","GET /catalog/{id}","PUT /catalog/{id}/active","POST /catalog/{id}/purchase","GET /catalog/{id}/content","GET /purchases/me"}{
   method,path,_:=strings.Cut(pattern," ")
   mux.HandleFunc(method+" /api/v1/payments"+path,func(w http.ResponseWriter,r *http.Request){
    if proxy==nil{httpkit.JSON(w,503,map[string]string{"error":"payments_unavailable"});return}
    if ok,retry:=limiter.Allow(clientKey(r.RemoteAddr),time.Now());!ok{w.Header().Set("Retry-After",strconv.FormatInt(int64((retry+time.Second-1)/time.Second),10));httpkit.JSON(w,429,map[string]string{"error":"rate_limited"});return}
    operation:=strings.TrimPrefix(path,"/")
+   if strings.Contains(operation,"{id}"){id:=r.PathValue("id");if !safeAccountID.MatchString(id){httpkit.JSON(w,404,map[string]string{"error":"not_found"});return};operation=strings.Replace(operation,"{id}",id,1)}
    r.SetPathValue("paymentsOperation",operation);proxy.ServeHTTP(w,r)
   })
  }

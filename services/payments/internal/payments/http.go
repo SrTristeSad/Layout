@@ -24,6 +24,9 @@ type handler struct{store Store;identity Identity;limit,writes *ratelimit.Limite
 func fail(w http.ResponseWriter,status int,code string){httpkit.JSON(w,status,map[string]string{"error":code})}
 func storeError(w http.ResponseWriter,err error){
  switch{
+ case errors.Is(err,ErrMissing):fail(w,404,"product_not_found")
+ case errors.Is(err,ErrOwned):fail(w,409,"already_owned")
+ case errors.Is(err,ErrUnavailable):fail(w,409,"product_unavailable")
  case errors.Is(err,ErrInvalid):fail(w,400,"invalid_operation")
  case errors.Is(err,ErrConflict):fail(w,409,"idempotency_conflict")
  case errors.Is(err,ErrInsufficient):fail(w,409,"insufficient_credits")
@@ -55,15 +58,17 @@ func New(store Store,identity Identity)http.Handler{
  mux.HandleFunc("POST /internal/v1/admin/grants",h.protect(true,true,h.grant))
  mux.HandleFunc("POST /internal/v1/admin/revocations",h.protect(true,true,h.revoke))
  mux.HandleFunc("GET /internal/v1/admin/ledger",h.protect(true,false,h.audit))
+ registerCatalog(mux,h)
  return mux
 }
 func(h *handler) wallet(w http.ResponseWriter,r *http.Request,p identityclient.Principal){
  balance,err:=h.store.Balance(r.Context(),p.AccountID);if err!=nil{storeError(w,err);return}
  httpkit.JSON(w,200,map[string]any{"balance":balance,"unit":"test_credit","redeemable":false})
 }
-func decode(w http.ResponseWriter,r *http.Request,out any)bool{
+func decode(w http.ResponseWriter,r *http.Request,out any)bool{return decodeLimit(w,r,out,4096)}
+func decodeLimit(w http.ResponseWriter,r *http.Request,out any,max int64)bool{
  ct,_,err:=mime.ParseMediaType(r.Header.Get("Content-Type"));if err!=nil||ct!="application/json"{fail(w,415,"json_required");return false}
- d:=json.NewDecoder(http.MaxBytesReader(w,r.Body,4096));d.DisallowUnknownFields()
+ d:=json.NewDecoder(http.MaxBytesReader(w,r.Body,max));d.DisallowUnknownFields()
  if d.Decode(out)!=nil||d.Decode(new(any))!=io.EOF{fail(w,400,"invalid_json");return false};return true
 }
 func(h *handler) transfer(w http.ResponseWriter,r *http.Request,p identityclient.Principal){

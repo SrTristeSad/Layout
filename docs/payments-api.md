@@ -2,7 +2,7 @@
 
 Payment Service owns its independent PostgreSQL database. The only unit is
 test_credit, an integer with no exchange value, no conversion to currency,
-and no deposit, purchase, redemption, withdrawal or external provider.
+and no deposit, real-money purchase, redemption, withdrawal or external provider.
 This is an isolated development ledger, not a production financial system.
 Do not migrate test balances into real-money balances.
 
@@ -69,8 +69,7 @@ and timestamp, not internal administrative reasons. Admin sees all original
 ledger entries, including actor and reason. Sequence values can have gaps
 and concurrent commits can appear out of sequence; refresh the first page
 rather than treating a sequence as an event-stream checkpoint. No
-transaction notification, automatic reversal, catalog, subscription,
-entitlement, payment processor, tax, KYC or cash settlement implemented.
+transaction notification, automatic reversal, payment processor, tax, KYC or cash settlement implemented.
 
 ## Native development setup
 
@@ -91,3 +90,64 @@ PAYMENTS_ADDR defaults to 127.0.0.1:8092 and Gateway PAYMENTS_URL to
 http://127.0.0.1:8092. IDENTITY_URL defaults to http://127.0.0.1:8081.
 Gateway maintenance policy applies. No Docker. Keep listeners private and
 do not expose test credits as money or a real-value purchasing mechanism.
+
+## Digital catalog
+
+All routes use /api/v1/payments and a normal authenticated session.
+
+| Method | Path | Operation |
+|---|---|---|
+| POST | /catalog | Create a product or prepaid subscription plan |
+| GET | /catalog | Discover active products |
+| GET | /catalog/me | Own products, including delisted products |
+| GET | /catalog/{id} | Metadata only |
+| PUT | /catalog/{id}/active | Owner enables/disables new purchases |
+| POST | /catalog/{id}/purchase | Purchase or manually renew |
+| GET | /catalog/{id}/content | Owner or entitled buyer reads text |
+| GET | /purchases/me | Own purchase receipts |
+
+Creation example:
+
+    {"kind":"subscription","title":"Creator plan","description":"Monthly access","content":"Exclusive text","price":20,"duration_days":30}
+
+kind content grants indefinite product access after one purchase (duration_days
+0 or omitted). kind subscription grants access to that specific product for
+1–365 days. This is a prepaid plan, not an automatic recurring subscription
+or access to all creator posts. Renew manually using a fresh request_id.
+Renewals extend from the later of current expiry or current time, capped
+at about one year of prepaid access. Expiry uses the database clock; no
+worker is required. One day is 24 hours. Purchases can be made by anyone
+with test credits and a normal active session except the creator. All
+authenticated users may create products in this development mode.
+
+Title 1–100 characters, description up to 500, text content 1–5000; price
+1–1,000,000 integer test credits. Content, price, title, description, kind
+and duration are immutable in this version. Create a new product for new
+terms. Owner may delist using {"active":false}; this only stops new purchases,
+does not cancel prior entitlements. Active catalog shows metadata only;
+the content route checks entitlement on each request. Creator can access
+own content. No media, files, paid social posts or creator-wide paywall.
+Catalog is not integrated with Social blocks or Moderation; no creator
+verification, platform product takedowns or content refunds yet. Do not
+expose publicly or sell access for real value.
+
+Purchase example:
+
+    {"request_id":"0123456789abcdef0123456789abcdef","expected_price":20}
+
+Price must match the product. Creator must be active at the Identity check.
+The product lock serializes purchase/renewal and delisting. A purchase
+writes the ledger debit/credit, immutable receipt and entitlement in a
+single PostgreSQL transaction. All proceeds are test credits credited
+to the creator, with no commission. The ledger kind is purchase and the
+internal reason field stores the product ID. Idempotency keys share the
+actor namespace with transfers and administrative operations; changed
+product/price on a used purchase key is rejected. Replaying a successful
+purchase returns its original receipt, even after delisting, subject to
+current session and creator checks. Insufficient funds and other failed
+transactions roll back everything. A one-time product cannot be purchased
+twice with different keys. Purchase history uses before and limit like
+wallet history; catalog uses after ID and limit. Receipt expires_at is
+the expiry granted by that purchase, not necessarily the current expiry.
+No deletion, cancellation, automatic renewal, refund, provider, email or
+push notification. New migration applies when Payments restarts.

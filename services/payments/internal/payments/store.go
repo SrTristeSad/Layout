@@ -17,6 +17,9 @@ import (
 //go:embed migrations/001_credits.sql
 var migration string
 
+//go:embed migrations/002_catalog.sql
+var catalogMigration string
+
 const Treasury="00000000000000000000000000000000"
 const MaxAmount int64=1000000
 const MaxBalance int64=1000000000
@@ -42,6 +45,7 @@ func(c Command) Valid()bool{
  case "grant":return c.Debit==Treasury&&accountID(c.Credit)&&c.Reason!=""
  case "revoke":return c.Credit==Treasury&&accountID(c.Debit)&&c.Reason!=""
  case "transfer":return c.Debit==c.Actor&&accountID(c.Credit)&&c.Reason==""
+ case "purchase":return c.Debit==c.Actor&&accountID(c.Credit)&&idPattern.MatchString(c.Reason)
  };return false
 }
 type Entry struct{
@@ -69,9 +73,11 @@ func(p Postgres) Migrate(ctx context.Context)error{
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return err};defer tx.Rollback()
  if _,err=tx.ExecContext(ctx,"SELECT pg_advisory_xact_lock(28716521)");err!=nil{return err}
  if _,err=tx.ExecContext(ctx,"CREATE TABLE IF NOT EXISTS payment_schema_versions(version INTEGER PRIMARY KEY)");err!=nil{return err}
- var exists bool
- if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM payment_schema_versions WHERE version=1)").Scan(&exists);err!=nil{return err}
- if !exists{if _,err=tx.ExecContext(ctx,migration);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO payment_schema_versions VALUES(1)");err!=nil{return err}}
+ for i,body:=range []string{migration,catalogMigration}{
+  version:=i+1;var exists bool
+  if err=tx.QueryRowContext(ctx,"SELECT EXISTS(SELECT 1 FROM payment_schema_versions WHERE version=$1)",version).Scan(&exists);err!=nil{return err}
+  if !exists{if _,err=tx.ExecContext(ctx,body);err!=nil{return err};if _,err=tx.ExecContext(ctx,"INSERT INTO payment_schema_versions VALUES($1)",version);err!=nil{return err}}
+ }
  return tx.Commit()
 }
 func(p Postgres) Balance(ctx context.Context,owner string)(int64,error){
@@ -90,15 +96,19 @@ func scan(s scanner)(v Entry,err error){
 // Lock all real wallets in the same order, so concurrent transfers cannot
 // overspend or deadlock through reversed participant order.
 func(p Postgres) Apply(ctx context.Context,c Command)(Entry,error){
- if !c.Valid(){return Entry{},ErrInvalid}
+ if !c.Valid()||c.Kind=="purchase"{return Entry{},ErrInvalid}
  tx,err:=p.DB.BeginTx(ctx,nil);if err!=nil{return Entry{},err};defer tx.Rollback()
+ v,err:=applyTx(ctx,tx,c);if err!=nil{return Entry{},err};return v,tx.Commit()
+}
+func applyTx(ctx context.Context,tx *sql.Tx,c Command)(Entry,error){
+ if !c.Valid(){return Entry{},ErrInvalid}
  v,err:=scan(tx.QueryRowContext(ctx,`INSERT INTO credit_ledger(actor_id,request_id,kind,debit_id,credit_id,amount,reason)
  VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(actor_id,request_id) DO NOTHING RETURNING `+cols,c.Actor,c.Request,c.Kind,c.Debit,c.Credit,c.Amount,c.Reason))
  if errors.Is(err,sql.ErrNoRows){
   v,err=scan(tx.QueryRowContext(ctx,"SELECT "+cols+" FROM credit_ledger WHERE actor_id=$1 AND request_id=$2",c.Actor,c.Request))
   if err!=nil{return Entry{},err}
   if v.Command!=c{return Entry{},ErrConflict}
-  return v,tx.Commit()
+  return v,nil
  };if err!=nil{return Entry{},err}
  ids:=[]string{}
  if c.Debit!=Treasury{ids=append(ids,c.Debit)}
@@ -117,12 +127,12 @@ func(p Postgres) Apply(ctx context.Context,c Command)(Entry,error){
   delta:=c.Amount;if id==c.Debit{delta=-delta}
   if _,err=tx.ExecContext(ctx,"UPDATE credit_wallets SET balance=balance+$2 WHERE account_id=$1",id,delta);err!=nil{return Entry{},err}
  }
- return v,tx.Commit()
+ return v,nil
 }
 func(p Postgres) History(ctx context.Context,owner string,before int64,limit int)([]WalletEntry,error){
  if !accountID(owner)||before<0||limit<1||limit>51{return nil,ErrInvalid}
  rows,err:=p.DB.QueryContext(ctx,`SELECT seq,kind,CASE WHEN debit_id=$1 THEN -amount ELSE amount END,
- CASE WHEN kind<>'transfer' THEN '' WHEN debit_id=$1 THEN credit_id ELSE debit_id END,created_at
+ CASE WHEN kind NOT IN ('transfer','purchase') THEN '' WHEN debit_id=$1 THEN credit_id ELSE debit_id END,created_at
  FROM credit_ledger WHERE (debit_id=$1 OR credit_id=$1) AND ($2::bigint=0 OR seq<$2)
  ORDER BY seq DESC LIMIT $3`,owner,before,limit)
  if err!=nil{return nil,err};defer rows.Close()

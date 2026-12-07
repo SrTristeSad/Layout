@@ -36,4 +36,4 @@ Moderation: separate case database, account/post reports, authenticated staff re
 
 Moderation evidence: bounded post-text snapshots captured using reporter access, case-scoped audited reads, expiry and batch purge. Decision events use a transactional outbox and system actor rather than disclosing staff identity.
 
-Payments: independent test-credit ledger, balance projection, transactional debit/credit pair, idempotent operation requests and role-protected adjustments. No provider, fiat, paid entitlement or cash-out yet.
+Payments: independent test-credit ledger, balance projection, transactional debit/credit pair, idempotent operation requests and role-protected adjustments. Digital catalog and product-scoped entitlements are stored in Payments; purchases atomically transfer test credits to the creator. No social-post/media paywall, provider, fiat or cash-out yet.

@@ -112,4 +112,6 @@ Restricted appeal authentication allows suspended users to contest their own war
 
 Moderation now captures authorized post-text evidence with 90-day retention and produces anonymous system decision notifications via a durable outbox. See [evidence and decision notifications](docs/moderation-api.md#evidence-and-decision-notifications).
 
-Payment Service (8092) implements nonredeemable test credits, wallet balances, idempotent transfers, audited administrative grants/revocations and an append-only ledger. Start only with `PAYMENTS_TEST_MODE=true` and a dedicated test database. See [Payments API](docs/payments-api.md). No real money or paid-content authorization is implemented.
+Payment Service (8092) implements nonredeemable test credits, wallet balances, idempotent transfers, audited administrative grants/revocations and an append-only ledger. Start only with `PAYMENTS_TEST_MODE=true` and a dedicated test database. See [Payments API](docs/payments-api.md). No real money is implemented.
+
+Payments now supports immutable text products and prepaid subscription plans, atomic test-credit purchases and product-scoped entitlements. See [Digital catalog](docs/payments-api.md#digital-catalog). Paid social posts and media remain separate.
